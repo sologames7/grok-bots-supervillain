@@ -1,6 +1,7 @@
 import { SceneManager } from './components/SceneManager';
 import {
   createTopBar,
+  createFreeFlyHint,
   createCameraControls,
   createFileDropZone,
   createVisibilityPanel,
@@ -35,7 +36,11 @@ async function main(): Promise<void> {
   const scene = new SceneManager(viewerContainer);
   const fleet = createFleetStore();
 
-  const topBar = createTopBar(uiContainer);
+  const flyHint = createFreeFlyHint(uiContainer);
+  const topBar = createTopBar(uiContainer, (mode) => {
+    scene.setCameraMode(mode);
+    flyHint.setVisible(mode === 'freefly');
+  });
 
   createCameraControls(leftPanel, (preset: CameraPreset) => {
     scene.applyPreset(preset.name);
@@ -134,8 +139,10 @@ async function main(): Promise<void> {
 
     if (fleet.selectedAgent) {
       inspector.show(fleet.selectedAgent);
+      flyHint.setRaised(true);
     } else {
       inspector.hide();
+      flyHint.setRaised(false);
     }
   }
 

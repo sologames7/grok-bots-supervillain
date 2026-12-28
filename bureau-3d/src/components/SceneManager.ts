@@ -6,6 +6,9 @@ import type { SceneNode, StationPosition, BotAgent } from '@/types';
 import { CAMERA_PRESETS, generateDynamicPosition } from '@/types';
 import { parseSceneNodes, findStationPositions, getToggleableObjects } from '@/utils/sceneParser';
 import { MiiAvatar } from './MiiAvatar';
+import { FreeFlyControls } from './FreeFlyControls';
+
+export type CameraMode = 'orbit' | 'freefly';
 
 export class SceneManager {
   private container: HTMLElement;
@@ -13,6 +16,8 @@ export class SceneManager {
   private camera: THREE.PerspectiveCamera;
   private renderer: THREE.WebGLRenderer;
   private controls: OrbitControls;
+  private freeFly: FreeFlyControls;
+  private cameraMode: CameraMode = 'orbit';
   private loader: GLTFLoader;
   private raycaster: THREE.Raycaster;
   private mouse: THREE.Vector2;
@@ -71,6 +76,9 @@ export class SceneManager {
     this.controls.screenSpacePanning = false;
     this.controls.target.set(0, 0.5, 0);
     this.controls.addEventListener('start', this.cancelCameraAnimation);
+
+    this.freeFly = new FreeFlyControls(this.camera, this.renderer.domElement);
+    this.freeFly.onUserInput = this.cancelCameraAnimation;
 
     this.loader = new GLTFLoader();
     this.raycaster = new THREE.Raycaster();
@@ -143,6 +151,8 @@ export class SceneManager {
   };
 
   private handlePointerDown = (event: PointerEvent): void => {
+    if (event.button !== 0) return;
+
     this.dragStartPos.set(event.clientX, event.clientY);
     this.updateMouse(event);
 
@@ -206,7 +216,7 @@ export class SceneManager {
           this.onAgentMove(agentId, newPos);
         }
 
-        this.controls.enabled = true;
+        this.controls.enabled = this.cameraMode === 'orbit';
       } else {
         const agentId = this.draggedMii.userData.agentId;
         this.scheduleNodeClick(agentId);
@@ -267,10 +277,15 @@ export class SceneManager {
 
   private animate = (): void => {
     this.animationId = requestAnimationFrame(this.animate);
-    this.controls.update();
 
-    const time = this.clock.getElapsedTime();
-    const dt = this.clock.getDelta();
+    const dt = Math.min(this.clock.getDelta(), 0.05);
+    const time = this.clock.elapsedTime;
+
+    if (this.cameraMode === 'orbit') {
+      this.controls.update();
+    } else {
+      this.freeFly.update(dt);
+    }
 
     this.miis.forEach((mii) => {
       mii.animate(time, dt);
@@ -390,6 +405,10 @@ export class SceneManager {
     } else {
       this.camera.position.copy(newCameraPos);
       this.controls.target.copy(targetPos);
+      this.camera.lookAt(targetPos);
+      if (this.cameraMode === 'freefly') {
+        this.freeFly.syncFromCamera();
+      }
     }
   }
 
@@ -413,7 +432,11 @@ export class SceneManager {
     this.cancelCameraAnimation();
 
     const startPos = this.camera.position.clone();
-    const startTarget = this.controls.target.clone();
+    const startTarget =
+      this.cameraMode === 'orbit'
+        ? this.controls.target.clone()
+        : this.camera.position.clone().add(this.camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(6));
+    this.controls.target.copy(startTarget);
     const duration = 1000;
     const startTime = performance.now();
 
@@ -424,16 +447,50 @@ export class SceneManager {
 
       this.camera.position.lerpVectors(startPos, position, eased);
       this.controls.target.lerpVectors(startTarget, target, eased);
-      this.controls.update();
+
+      if (this.cameraMode === 'orbit') {
+        this.controls.update();
+      } else {
+        this.camera.lookAt(this.controls.target);
+        this.freeFly.syncFromCamera();
+      }
 
       if (t < 1) {
         this.cameraAnimId = requestAnimationFrame(animate);
       } else {
         this.cameraAnimId = 0;
+        if (this.cameraMode === 'freefly') {
+          this.freeFly.syncFromCamera();
+        }
       }
     };
 
     this.cameraAnimId = requestAnimationFrame(animate);
+  }
+
+  setCameraMode(mode: CameraMode): void {
+    if (mode === this.cameraMode) return;
+
+    this.cancelCameraAnimation();
+
+    if (mode === 'freefly') {
+      this.controls.enabled = false;
+      this.freeFly.enabled = true;
+      this.freeFly.syncFromCamera();
+    } else {
+      this.freeFly.enabled = false;
+      const forward = new THREE.Vector3();
+      this.camera.getWorldDirection(forward);
+      this.controls.target.copy(this.camera.position).addScaledVector(forward, 6);
+      this.controls.enabled = true;
+      this.controls.update();
+    }
+
+    this.cameraMode = mode;
+  }
+
+  getCameraMode(): CameraMode {
+    return this.cameraMode;
   }
 
   setClickHandler(handler: (id: string) => void): void {
@@ -463,6 +520,7 @@ export class SceneManager {
     this.renderer.domElement.removeEventListener('dblclick', this.handleDoubleClick);
     this.controls.removeEventListener('start', this.cancelCameraAnimation);
 
+    this.freeFly.dispose();
     this.controls.dispose();
     this.renderer.dispose();
 

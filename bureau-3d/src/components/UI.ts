@@ -1,13 +1,22 @@
 import type { BotAgent, FleetCounts, AggregateQuota, SceneNode, CameraPreset, MiiAppearance, HairStyle, Accessory, Expression } from '@/types';
 import { CAMERA_PRESETS, DEFAULT_MII, ZONE_COLORS } from '@/types';
 
-export function createTopBar(container: HTMLElement): {
+export type CameraMode = 'orbit' | 'freefly';
+
+export function createTopBar(
+  container: HTMLElement,
+  onCameraModeChange?: (mode: CameraMode) => void
+): {
   update: (counts: FleetCounts, quota: AggregateQuota) => void;
 } {
   const bar = document.createElement('div');
   bar.className = 'top-bar';
   bar.innerHTML = `
     <div class="top-bar-title">Bureau 3D - Fleet Supervision</div>
+    <div class="camera-mode-toggle" role="group" aria-label="Camera mode">
+      <button type="button" class="mode-btn active" data-mode="orbit">Orbit</button>
+      <button type="button" class="mode-btn" data-mode="freefly">Libre</button>
+    </div>
     <div class="top-bar-stats">
       <span class="stat active"><span class="count">0</span> Active</span>
       <span class="stat idle"><span class="count">0</span> Idle</span>
@@ -16,6 +25,15 @@ export function createTopBar(container: HTMLElement): {
     </div>
   `;
   container.appendChild(bar);
+
+  const modeButtons = bar.querySelectorAll('.mode-btn');
+  modeButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mode = (btn as HTMLElement).dataset.mode as CameraMode;
+      modeButtons.forEach((b) => b.classList.toggle('active', b === btn));
+      onCameraModeChange?.(mode);
+    });
+  });
 
   const activeCount = bar.querySelector('.stat.active .count') as HTMLElement;
   const idleCount = bar.querySelector('.stat.idle .count') as HTMLElement;
@@ -30,6 +48,25 @@ export function createTopBar(container: HTMLElement): {
       blockedCount.textContent = String(counts.blocked);
       quotaFill.style.width = `${Math.min(quota.percentage, 100)}%`;
       quotaText.textContent = `${quota.percentage.toFixed(1)}%`;
+    },
+  };
+}
+
+export function createFreeFlyHint(container: HTMLElement): {
+  setVisible: (visible: boolean) => void;
+  setRaised: (raised: boolean) => void;
+} {
+  const hint = document.createElement('div');
+  hint.className = 'freefly-hint hidden';
+  hint.textContent = 'WASD/ZQSD · Clic droit regarder · Q/E haut/bas · Molette avancer';
+  container.appendChild(hint);
+
+  return {
+    setVisible(visible: boolean) {
+      hint.classList.toggle('hidden', !visible);
+    },
+    setRaised(raised: boolean) {
+      hint.classList.toggle('raised', raised);
     },
   };
 }
