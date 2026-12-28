@@ -67,7 +67,7 @@ async function main(): Promise<void> {
         if (!Array.isArray(data.agents)) {
           throw new Error('Invalid fleet data: agents must be an array');
         }
-        fleet.setAgents(data.agents);
+        fleet.setFleetData(data);
         updateUI();
         console.log(`Loaded ${data.agents.length} agents from ${file.name}`);
       } catch (error) {
@@ -133,7 +133,7 @@ async function main(): Promise<void> {
   });
 
   function updateUI(): void {
-    topBar.update(fleet.counts, fleet.aggregateQuota);
+    topBar.update(fleet.counts, fleet.aggregateQuota, fleet.source);
     fleetList.update(fleet.agents, fleet.selectedAgent?.id ?? null);
     scene.updateMiis(fleet.agents);
 
@@ -164,6 +164,7 @@ async function main(): Promise<void> {
     scene.setNodeVisibility(name, visible);
   });
 
+  fleet.subscribe(() => updateUI());
   await fleet.refresh();
   updateUI();
 }

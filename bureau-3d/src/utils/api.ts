@@ -13,9 +13,10 @@ export async function fetchFleetData(): Promise<FleetData> {
     console.warn('Fleet API unavailable, using static fallback');
     try {
       const fallbackResponse = await fetch(FALLBACK_FLEET_URL);
-      return await fallbackResponse.json();
+      const data = await fallbackResponse.json();
+      return { ...data, source: 'example' };
     } catch {
-      return { timestamp: new Date().toISOString(), agents: [] };
+      return { timestamp: new Date().toISOString(), agents: [], source: 'example' };
     }
   }
 }

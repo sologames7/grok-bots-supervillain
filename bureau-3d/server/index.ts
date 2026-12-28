@@ -9,7 +9,7 @@ const { Pool } = pg;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3001;
 const FLEET_SYNC_TOKEN = process.env.FLEET_SYNC_TOKEN || '';
-const DATABASE_URL = process.env.FLEET_DB_URL || '';
+const RAW_DB_URL = process.env.FLEET_DB_URL || process.env.DATABASE_URL || '';
 const MAX_MODEL_SIZE = 25 * 1024 * 1024;
 const DB_POLL_INTERVAL = 3000;
 
@@ -35,11 +35,14 @@ interface BotAgent {
   bio?: string;
   position?: [number, number, number];
   mii?: MiiAppearance;
+  usageShare?: number;
 }
 
 interface FleetData {
   timestamp: string;
   agents: BotAgent[];
+  weeklyUsagePercent?: number;
+  source?: 'neon' | 'example';
 }
 
 const DATA_DIR = path.join(__dirname, '..', 'data');
@@ -54,23 +57,56 @@ const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 let runtimeModelBuffer: Buffer | null = null;
 let dbPool: pg.Pool | null = null;
 let lastDbUpdatedAt: Date | null = null;
+let lastDbError: string | null = null;
+let dbInitInFlight: Promise<void> | null = null;
+
+function sanitizeDbUrl(raw: string): string {
+  try {
+    const parsed = new URL(raw);
+    parsed.searchParams.delete('channel_binding');
+    parsed.searchParams.delete('sslmode');
+    return parsed.toString();
+  } catch {
+    return raw;
+  }
+}
+
+function safeDbError(error: unknown): string {
+  const message = error instanceof Error ? error.message : 'Database connection failed';
+  return message.replace(/postgres(?:ql)?:\/\/\S+/gi, '[redacted]');
+}
+
+function fleetSource(): 'neon' | 'example' {
+  return dbPool ? 'neon' : 'example';
+}
+
+function fleetPayload(): FleetData {
+  return { ...fleetData, source: fleetSource() };
+}
 
 async function initDatabase(): Promise<void> {
-  if (!DATABASE_URL) {
-    console.log('DATABASE_URL not set, using in-memory/file storage');
+  if (!RAW_DB_URL) {
+    console.log('FLEET_DB_URL not set, using in-memory/file storage');
     return;
   }
 
-  try {
-    dbPool = new Pool({
-      connectionString: DATABASE_URL,
-      ssl: { rejectUnauthorized: false },
-      max: 5,
-      idleTimeoutMillis: 30000,
-      connectionTimeoutMillis: 10000,
-    });
+  if (dbInitInFlight) {
+    await dbInitInFlight;
+    return;
+  }
 
-    await dbPool.query(`
+  dbInitInFlight = (async () => {
+    let pool: pg.Pool | null = null;
+    try {
+      pool = new Pool({
+        connectionString: sanitizeDbUrl(RAW_DB_URL),
+        ssl: { rejectUnauthorized: false },
+        max: 5,
+        idleTimeoutMillis: 30000,
+        connectionTimeoutMillis: 10000,
+      });
+
+      await pool.query(`
       CREATE TABLE IF NOT EXISTS fleet_state (
         id TEXT PRIMARY KEY,
         payload JSONB NOT NULL,
@@ -78,24 +114,44 @@ async function initDatabase(): Promise<void> {
       )
     `);
 
-    console.log('Database connected and table ensured');
+      console.log('Database connected and table ensured');
 
-    const result = await dbPool.query<{ payload: FleetData; updated_at: Date }>(
-      `SELECT payload, updated_at FROM fleet_state WHERE id = 'current'`
-    );
-    if (result.rows.length > 0) {
-      fleetData = result.rows[0].payload;
-      lastDbUpdatedAt = result.rows[0].updated_at;
-      console.log('Loaded fleet data from database');
+      const result = await pool.query<{ payload: FleetData; updated_at: Date }>(
+        `SELECT payload, updated_at FROM fleet_state WHERE id = 'current'`
+      );
+      if (result.rows.length > 0) {
+        fleetData = result.rows[0].payload;
+        lastDbUpdatedAt = result.rows[0].updated_at;
+        console.log('Loaded fleet data from database');
+      }
+
+      dbPool = pool;
+      lastDbError = null;
+    } catch (error) {
+      lastDbError = safeDbError(error);
+      console.warn('Database connection failed, falling back to file/memory:', lastDbError);
+      if (pool) {
+        await pool.end().catch(() => undefined);
+      }
+      dbPool = null;
+    } finally {
+      dbInitInFlight = null;
     }
-  } catch (error) {
-    console.warn('Database connection failed, falling back to file/memory:', (error as Error).message);
-    dbPool = null;
-  }
+  })();
+
+  await dbInitInFlight;
 }
 
 async function pollDatabase(): Promise<void> {
-  if (!dbPool) return;
+  if (!dbPool) {
+    if (RAW_DB_URL) {
+      await initDatabase();
+      if (dbPool) {
+        broadcastUpdate();
+      }
+    }
+    if (!dbPool) return;
+  }
 
   try {
     const result = await dbPool.query<{ payload: FleetData; updated_at: Date }>(
@@ -113,8 +169,10 @@ async function pollDatabase(): Promise<void> {
         console.log('Fleet data updated from database poll');
       }
     }
+    lastDbError = null;
   } catch (error) {
-    console.warn('Database poll failed:', (error as Error).message);
+    lastDbError = safeDbError(error);
+    console.warn('Database poll failed:', lastDbError);
   }
 }
 
@@ -130,7 +188,8 @@ async function saveToDatabase(data: FleetData): Promise<void> {
     );
     lastDbUpdatedAt = new Date();
   } catch (error) {
-    console.warn('Database save failed:', (error as Error).message);
+    lastDbError = safeDbError(error);
+    console.warn('Database save failed:', lastDbError);
   }
 }
 
@@ -179,7 +238,7 @@ let fleetData = loadFleetData();
 const sseClients: Set<http.ServerResponse> = new Set();
 
 function broadcastUpdate(): void {
-  const message = `data: ${JSON.stringify(fleetData)}\n\n`;
+  const message = `data: ${JSON.stringify(fleetPayload())}\n\n`;
   sseClients.forEach((client) => {
     client.write(message);
   });
@@ -285,9 +344,22 @@ const server = http.createServer(async (req, res) => {
 
   const url = new URL(req.url || '/', `http://localhost:${PORT}`);
 
+  if (url.pathname === '/api/health' && req.method === 'GET') {
+    res.writeHead(200, { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(
+      JSON.stringify({
+        dbConnected: Boolean(dbPool),
+        source: fleetSource(),
+        agentCount: fleetData.agents.length,
+        dbError: lastDbError,
+      })
+    );
+    return;
+  }
+
   if (url.pathname === '/api/fleet' && req.method === 'GET') {
     res.writeHead(200, { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-    res.end(JSON.stringify(fleetData));
+    res.end(JSON.stringify(fleetPayload()));
     return;
   }
 
@@ -300,7 +372,7 @@ const server = http.createServer(async (req, res) => {
     });
 
     sseClients.add(res);
-    res.write(`data: ${JSON.stringify(fleetData)}\n\n`);
+    res.write(`data: ${JSON.stringify(fleetPayload())}\n\n`);
 
     req.on('close', () => {
       sseClients.delete(res);
@@ -499,14 +571,17 @@ const server = http.createServer(async (req, res) => {
 async function main(): Promise<void> {
   await initDatabase();
 
-  if (dbPool) {
-    setInterval(pollDatabase, DB_POLL_INTERVAL);
+  if (RAW_DB_URL) {
+    setInterval(() => {
+      void pollDatabase();
+    }, DB_POLL_INTERVAL);
   }
 
   server.listen(PORT, () => {
     console.log(`Bureau 3D server running on http://localhost:${PORT}`);
     console.log(`Fleet API: GET/POST /api/fleet`);
     console.log(`Fleet SSE: GET /api/fleet/stream`);
+    console.log(`Health: GET /api/health`);
     console.log(`Model API: GET /api/model/current.glb, POST /api/model`);
     console.log(`Database: ${dbPool ? 'connected' : 'not configured'}`);
     console.log(`Auth: Bearer ${FLEET_SYNC_TOKEN ? '[configured]' : '[not set]'}`);

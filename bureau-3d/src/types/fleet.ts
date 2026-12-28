@@ -30,11 +30,14 @@ export interface BotAgent {
   bio?: string;
   position?: [number, number, number];
   mii?: MiiAppearance;
+  usageShare?: number;
 }
 
 export interface FleetData {
   timestamp: string;
   agents: BotAgent[];
+  weeklyUsagePercent?: number;
+  source?: 'neon' | 'example';
 }
 
 export interface FleetCounts {
@@ -79,7 +82,7 @@ export function computeFleetCounts(agents: BotAgent[]): FleetCounts {
   );
 }
 
-export function computeAggregateQuota(agents: BotAgent[]): AggregateQuota {
+export function computeAggregateQuota(agents: BotAgent[], weeklyUsagePercent?: number): AggregateQuota {
   const totals = agents.reduce(
     (acc, agent) => {
       acc.used += agent.tokenQuota.used;
@@ -90,6 +93,6 @@ export function computeAggregateQuota(agents: BotAgent[]): AggregateQuota {
   );
   return {
     ...totals,
-    percentage: totals.limit > 0 ? (totals.used / totals.limit) * 100 : 0,
+    percentage: weeklyUsagePercent ?? (totals.limit > 0 ? (totals.used / totals.limit) * 100 : 0),
   };
 }

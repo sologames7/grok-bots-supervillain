@@ -6,11 +6,14 @@ export interface UseFleetReturn {
   agents: BotAgent[];
   counts: FleetCounts;
   aggregateQuota: AggregateQuota;
+  source: 'neon' | 'example';
   selectedAgent: BotAgent | null;
   selectAgent: (id: string | null) => void;
   setAgents: (agents: BotAgent[]) => void;
+  setFleetData: (data: FleetData) => void;
   dispatch: (agentId: string, task: string) => Promise<boolean>;
   refresh: () => Promise<void>;
+  subscribe: (listener: () => void) => void;
   isLoading: boolean;
 }
 
@@ -18,16 +21,26 @@ export function createFleetStore(): UseFleetReturn {
   let agents: BotAgent[] = [];
   let selectedId: string | null = null;
   let isLoading = true;
+  let weeklyUsagePercent: number | undefined;
+  let source: 'neon' | 'example' = 'example';
+  const listeners = new Set<() => void>();
 
-  const updateAgents = (newAgents: BotAgent[]) => {
-    agents = newAgents;
+  const notify = () => {
+    listeners.forEach((listener) => listener());
+  };
+
+  const applyFleetData = (data: FleetData) => {
+    agents = data.agents;
+    weeklyUsagePercent = data.weeklyUsagePercent;
+    source = data.source ?? 'example';
   };
 
   const refresh = async () => {
     isLoading = true;
     try {
       const data = await fetchFleetData();
-      updateAgents(data.agents);
+      applyFleetData(data);
+      notify();
     } catch (error) {
       console.error('Failed to fetch fleet data:', error);
     } finally {
@@ -42,6 +55,12 @@ export function createFleetStore(): UseFleetReturn {
   const setAgents = (newAgents: BotAgent[]) => {
     agents = newAgents;
     isLoading = false;
+  };
+
+  const setFleetData = (data: FleetData) => {
+    applyFleetData(data);
+    isLoading = false;
+    notify();
   };
 
   const dispatch = async (agentId: string, task: string): Promise<boolean> => {
@@ -59,8 +78,9 @@ export function createFleetStore(): UseFleetReturn {
   };
 
   const eventSource = createEventSource((data: FleetData) => {
-    updateAgents(data.agents);
+    applyFleetData(data);
     isLoading = false;
+    notify();
   });
 
   if (!eventSource) {
@@ -75,7 +95,10 @@ export function createFleetStore(): UseFleetReturn {
       return computeFleetCounts(agents);
     },
     get aggregateQuota() {
-      return computeAggregateQuota(agents);
+      return computeAggregateQuota(agents, weeklyUsagePercent);
+    },
+    get source() {
+      return source;
     },
     get selectedAgent() {
       return agents.find((a) => a.id === selectedId) || null;
@@ -85,7 +108,11 @@ export function createFleetStore(): UseFleetReturn {
     },
     selectAgent,
     setAgents,
+    setFleetData,
     dispatch,
     refresh,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+    },
   };
 }

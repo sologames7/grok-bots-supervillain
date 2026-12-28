@@ -7,7 +7,7 @@ export function createTopBar(
   container: HTMLElement,
   onCameraModeChange?: (mode: CameraMode) => void
 ): {
-  update: (counts: FleetCounts, quota: AggregateQuota) => void;
+  update: (counts: FleetCounts, quota: AggregateQuota, source?: 'neon' | 'example') => void;
 } {
   const bar = document.createElement('div');
   bar.className = 'top-bar';
@@ -22,6 +22,7 @@ export function createTopBar(
       <span class="stat idle"><span class="count">0</span> Idle</span>
       <span class="stat blocked"><span class="count">0</span> Blocked</span>
       <span class="quota-bar"><div class="quota-fill"></div><span class="quota-text">0%</span></span>
+      <span class="source-pill demo">Demo</span>
     </div>
   `;
   container.appendChild(bar);
@@ -40,14 +41,19 @@ export function createTopBar(
   const blockedCount = bar.querySelector('.stat.blocked .count') as HTMLElement;
   const quotaFill = bar.querySelector('.quota-fill') as HTMLElement;
   const quotaText = bar.querySelector('.quota-text') as HTMLElement;
+  const sourcePill = bar.querySelector('.source-pill') as HTMLElement;
 
   return {
-    update(counts: FleetCounts, quota: AggregateQuota) {
+    update(counts: FleetCounts, quota: AggregateQuota, source: 'neon' | 'example' = 'example') {
       activeCount.textContent = String(counts.active);
       idleCount.textContent = String(counts.idle);
       blockedCount.textContent = String(counts.blocked);
       quotaFill.style.width = `${Math.min(quota.percentage, 100)}%`;
       quotaText.textContent = `${quota.percentage.toFixed(1)}%`;
+      const live = source === 'neon';
+      sourcePill.textContent = live ? 'Neon Live' : 'Demo';
+      sourcePill.classList.toggle('live', live);
+      sourcePill.classList.toggle('demo', !live);
     },
   };
 }
@@ -353,6 +359,16 @@ export function createInspectorPanel(
         <span class="fiche-label">Last Thought</span>
         <span class="fiche-value thought">${agent.lastThought || 'None'}</span>
       </div>
+      ${
+        agent.usageShare !== undefined
+          ? `
+      <div class="fiche-row">
+        <span class="fiche-label">Usage semaine</span>
+        <span class="fiche-value">${agent.usageShare}% de l'usage semaine</span>
+      </div>
+      `
+          : ''
+      }
       <div class="fiche-row">
         <span class="fiche-label">Token Quota</span>
         <div class="token-bar">
