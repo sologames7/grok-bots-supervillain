@@ -1,0 +1,118 @@
+# Bureau 3D - Fleet Supervision Viewer
+
+A lightweight Three.js / WebGL 3D office viewer for supervising fleet operations. Load `.glb` scenes exported from Blender and monitor agent status in real-time.
+
+## Features
+
+- **3D Scene Viewer**: Load `hq-base.glb` by default or drag-drop any `.glb` file
+- **Camera Presets**: Overview, God's-Eye (top-down), CEO Center, and Reset
+- **Visibility Toggles**: Show/hide interior walls, ceiling frame, and reference grid
+- **Fleet Supervision**: Status beacons for `CEO_Center` and `Bot_01`..`Bot_16`
+- **Inspector Panel**: View agent status, task, quota; dispatch tasks to idle bots
+- **Real-time Updates**: SSE server for live fleet state updates
+
+## Quick Start
+
+```bash
+cd bureau-3d
+npm install
+npm run dev
+```
+
+Open [http://localhost:5173](http://localhost:5173) in your browser.
+
+## With Real-time Server
+
+```bash
+npm run start
+```
+
+This runs both the Vite dev server and the SSE sync server concurrently.
+
+## Production Build
+
+```bash
+npm run build
+npm run preview
+```
+
+## Docker
+
+```bash
+# Build and run
+docker compose up --build
+
+# Development mode
+docker compose --profile dev up
+```
+
+## Configuration
+
+Copy `.env.example` to `.env` and configure:
+
+```env
+VITE_FLEET_DATA_URL=       # Custom fleet data endpoint
+VITE_POLL_INTERVAL_MS=5000 # Polling interval when SSE unavailable
+PORT=3001                  # Sync server port
+```
+
+## Testing Custom GLB Files
+
+1. **Drag & drop** any `.glb` file onto the viewer
+2. **Click "Load .GLB"** to open a file picker
+3. Station beacons auto-discover nodes named `CEO_Center`, `Bot_01`..`Bot_16`
+
+## Fleet Data Format
+
+Create `local-data/fleet.json` with agent data:
+
+```json
+{
+  "timestamp": "2026-12-28T19:00:00Z",
+  "agents": [
+    {
+      "id": "Bot_01",
+      "label": "Bot 01",
+      "zone": "North",
+      "status": "active",
+      "origin": "Local",
+      "activity": "Processing",
+      "currentTask": "Data analysis",
+      "lastThought": "Processing batch",
+      "tokenQuota": { "used": 12500, "limit": 50000 }
+    }
+  ]
+}
+```
+
+The sync server watches this file and broadcasts updates via SSE.
+
+## Vercel Deployment
+
+Push to GitHub and import the repo in Vercel. The `vercel.json` configures everything automatically. The API routes fall back to static `fleet.example.json` data.
+
+## Project Structure
+
+```
+bureau-3d/
+├── public/
+│   ├── data/fleet.example.json  # Sample fleet data
+│   └── models/hq-base.glb       # Default 3D scene
+├── server/index.ts              # SSE sync server
+├── src/
+│   ├── components/
+│   │   ├── SceneManager.ts      # Three.js scene controller
+│   │   └── UI.ts                # UI components
+│   ├── hooks/useFleet.ts        # Fleet state management
+│   ├── types/                   # TypeScript types
+│   └── main.ts                  # Entry point
+└── vercel.json                  # Vercel config
+```
+
+## Privacy
+
+This is a public repository. Keep all real data in `local-data/` or `*.local.*` files, which are gitignored. Never commit names, locations, tokens, or activity data.
+
+## License
+
+MIT

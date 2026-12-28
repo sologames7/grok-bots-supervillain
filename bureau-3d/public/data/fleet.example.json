@@ -1,0 +1,192 @@
+{
+  "timestamp": "2026-12-28T19:00:00Z",
+  "agents": [
+    {
+      "id": "CEO_Center",
+      "label": "CEO Center",
+      "zone": "Center",
+      "status": "active",
+      "origin": "Local",
+      "activity": "Supervision",
+      "currentTask": "Monitoring fleet operations",
+      "lastThought": "All systems operational",
+      "tokenQuota": { "used": 45000, "limit": 100000 }
+    },
+    {
+      "id": "Bot_01",
+      "label": "Bot 01",
+      "zone": "North",
+      "status": "active",
+      "origin": "Local",
+      "activity": "Processing",
+      "currentTask": "Data analysis routine",
+      "lastThought": "Processing batch 42",
+      "tokenQuota": { "used": 12500, "limit": 50000 }
+    },
+    {
+      "id": "Bot_02",
+      "label": "Bot 02",
+      "zone": "North",
+      "status": "idle",
+      "origin": "Local",
+      "activity": "Standby",
+      "currentTask": null,
+      "lastThought": "Awaiting instructions",
+      "tokenQuota": { "used": 8000, "limit": 50000 }
+    },
+    {
+      "id": "Bot_03",
+      "label": "Bot 03",
+      "zone": "North",
+      "status": "active",
+      "origin": "Local",
+      "activity": "Computing",
+      "currentTask": "Report generation",
+      "lastThought": "Compiling results",
+      "tokenQuota": { "used": 23000, "limit": 50000 }
+    },
+    {
+      "id": "Bot_04",
+      "label": "Bot 04",
+      "zone": "North",
+      "status": "blocked",
+      "origin": "Local",
+      "activity": "Waiting",
+      "currentTask": "External API call",
+      "lastThought": "Waiting for response",
+      "tokenQuota": { "used": 15000, "limit": 50000 }
+    },
+    {
+      "id": "Bot_05",
+      "label": "Bot 05",
+      "zone": "East",
+      "status": "active",
+      "origin": "Local",
+      "activity": "Processing",
+      "currentTask": "File indexing",
+      "lastThought": "Scanning directory structure",
+      "tokenQuota": { "used": 31000, "limit": 50000 }
+    },
+    {
+      "id": "Bot_06",
+      "label": "Bot 06",
+      "zone": "East",
+      "status": "idle",
+      "origin": "Local",
+      "activity": "Standby",
+      "currentTask": null,
+      "lastThought": "Ready for assignment",
+      "tokenQuota": { "used": 5000, "limit": 50000 }
+    },
+    {
+      "id": "Bot_07",
+      "label": "Bot 07",
+      "zone": "East",
+      "status": "offline",
+      "origin": "Local",
+      "activity": "Maintenance",
+      "currentTask": null,
+      "lastThought": "System update in progress",
+      "tokenQuota": { "used": 0, "limit": 50000 }
+    },
+    {
+      "id": "Bot_08",
+      "label": "Bot 08",
+      "zone": "East",
+      "status": "active",
+      "origin": "Local",
+      "activity": "Computing",
+      "currentTask": "Pattern recognition",
+      "lastThought": "Analyzing dataset",
+      "tokenQuota": { "used": 28000, "limit": 50000 }
+    },
+    {
+      "id": "Bot_09",
+      "label": "Bot 09",
+      "zone": "South",
+      "status": "idle",
+      "origin": "Local",
+      "activity": "Standby",
+      "currentTask": null,
+      "lastThought": "Completed last task",
+      "tokenQuota": { "used": 42000, "limit": 50000 }
+    },
+    {
+      "id": "Bot_10",
+      "label": "Bot 10",
+      "zone": "South",
+      "status": "active",
+      "origin": "Local",
+      "activity": "Processing",
+      "currentTask": "Log aggregation",
+      "lastThought": "Merging log files",
+      "tokenQuota": { "used": 19000, "limit": 50000 }
+    },
+    {
+      "id": "Bot_11",
+      "label": "Bot 11",
+      "zone": "South",
+      "status": "blocked",
+      "origin": "Local",
+      "activity": "Waiting",
+      "currentTask": "Database query",
+      "lastThought": "Query timeout",
+      "tokenQuota": { "used": 36000, "limit": 50000 }
+    },
+    {
+      "id": "Bot_12",
+      "label": "Bot 12",
+      "zone": "South",
+      "status": "active",
+      "origin": "Local",
+      "activity": "Computing",
+      "currentTask": "Optimization routine",
+      "lastThought": "Iteration 156 of 500",
+      "tokenQuota": { "used": 47000, "limit": 50000 }
+    },
+    {
+      "id": "Bot_13",
+      "label": "Bot 13",
+      "zone": "West",
+      "status": "idle",
+      "origin": "Local",
+      "activity": "Standby",
+      "currentTask": null,
+      "lastThought": "Waiting for work",
+      "tokenQuota": { "used": 11000, "limit": 50000 }
+    },
+    {
+      "id": "Bot_14",
+      "label": "Bot 14",
+      "zone": "West",
+      "status": "active",
+      "origin": "Local",
+      "activity": "Processing",
+      "currentTask": "Data validation",
+      "lastThought": "Checking integrity",
+      "tokenQuota": { "used": 22000, "limit": 50000 }
+    },
+    {
+      "id": "Bot_15",
+      "label": "Bot 15",
+      "zone": "West",
+      "status": "active",
+      "origin": "Local",
+      "activity": "Computing",
+      "currentTask": "Model training",
+      "lastThought": "Epoch 45 complete",
+      "tokenQuota": { "used": 48500, "limit": 50000 }
+    },
+    {
+      "id": "Bot_16",
+      "label": "Bot 16",
+      "zone": "West",
+      "status": "idle",
+      "origin": "Local",
+      "activity": "Standby",
+      "currentTask": null,
+      "lastThought": "Available",
+      "tokenQuota": { "used": 3000, "limit": 50000 }
+    }
+  ]
+}
