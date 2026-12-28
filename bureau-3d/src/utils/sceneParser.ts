@@ -2,6 +2,8 @@ import { Object3D, Vector3 } from 'three';
 import type { SceneNode, StationPosition, BotAgent } from '@/types';
 import { FALLBACK_POSITIONS, generateDynamicPosition } from '@/types';
 
+const BEACON_HEIGHT_OFFSET = 1.15;
+
 export function parseSceneNodes(scene: Object3D): SceneNode[] {
   const nodes: SceneNode[] = [];
 
@@ -44,7 +46,7 @@ export function findStationPositions(scene: Object3D, agents?: BotAgent[]): Map<
     if (object.name.startsWith('Bot_') || object.name === 'CEO_Center') {
       const worldPos = new Vector3();
       object.getWorldPosition(worldPos);
-      worldPos.z += 1.5;
+      worldPos.y += BEACON_HEIGHT_OFFSET;
       glbNodes.set(object.name, worldPos);
     }
   });
@@ -63,9 +65,10 @@ export function findStationPositions(scene: Object3D, agents?: BotAgent[]): Map<
         found: true,
       });
     } else if (FALLBACK_POSITIONS[id]) {
+      const [x, y, z] = FALLBACK_POSITIONS[id];
       positions.set(id, {
         id,
-        position: new Vector3(...FALLBACK_POSITIONS[id]),
+        position: new Vector3(x, y + BEACON_HEIGHT_OFFSET, z),
         found: false,
       });
     } else {
@@ -74,10 +77,10 @@ export function findStationPositions(scene: Object3D, agents?: BotAgent[]): Map<
       const index = zoneIndices[zone] || 0;
       zoneIndices[zone] = index + 1;
 
-      const pos = generateDynamicPosition(zone, index);
+      const [x, y, z] = generateDynamicPosition(zone, index);
       positions.set(id, {
         id,
-        position: new Vector3(...pos),
+        position: new Vector3(x, y + BEACON_HEIGHT_OFFSET, z),
         found: false,
       });
     }

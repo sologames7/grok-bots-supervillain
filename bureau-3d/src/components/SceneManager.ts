@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { SceneNode, StationPosition, BotAgent } from '@/types';
 import { CAMERA_PRESETS, generateDynamicPosition } from '@/types';
 import { parseSceneNodes, findStationPositions, getToggleableObjects } from '@/utils/sceneParser';
@@ -26,7 +27,9 @@ export class SceneManager {
   private sceneNodes: SceneNode[] = [];
   private stationPositions: Map<string, StationPosition> = new Map();
   private beacons: Map<string, THREE.Mesh> = new Map();
+  private labels: Map<string, THREE.Sprite> = new Map();
   private beaconGroup: THREE.Group;
+  private labelGroup: THREE.Group;
   private loadedModel: THREE.Group | null = null;
 
   private onNodeClick: ((id: string) => void) | null = null;
@@ -35,7 +38,7 @@ export class SceneManager {
   constructor(container: HTMLElement) {
     this.container = container;
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x1a1a2e);
+    this.scene.background = new THREE.Color(0x2a2d38);
 
     this.camera = new THREE.PerspectiveCamera(
       50,
@@ -43,15 +46,16 @@ export class SceneManager {
       0.1,
       1000
     );
-    this.camera.position.set(16, 20, 20);
+    this.camera.position.set(13, 13, 15);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setSize(container.clientWidth, container.clientHeight);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.2;
+    this.renderer.toneMappingExposure = 0.82;
     container.appendChild(this.renderer.domElement);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
@@ -60,6 +64,7 @@ export class SceneManager {
     this.controls.minDistance = 2;
     this.controls.maxDistance = 50;
     this.controls.maxPolarAngle = Math.PI / 2.1;
+    this.controls.target.set(0, 0.5, 0);
 
     this.loader = new GLTFLoader();
     this.raycaster = new THREE.Raycaster();
@@ -70,17 +75,37 @@ export class SceneManager {
     this.beaconGroup.name = 'BeaconGroup';
     this.scene.add(this.beaconGroup);
 
+    this.labelGroup = new THREE.Group();
+    this.labelGroup.name = 'LabelGroup';
+    this.scene.add(this.labelGroup);
+
+    this.setupEnvironment();
     this.setupLighting();
     this.setupEventListeners();
     this.animate();
   }
 
-  private setupLighting(): void {
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
-    this.scene.add(ambientLight);
+  private setupEnvironment(): void {
+    const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
+    pmremGenerator.compileEquirectangularShader();
 
-    const keyLight = new THREE.DirectionalLight(0xfff5e6, 1.2);
-    keyLight.position.set(-4, 8, -3);
+    const roomEnv = new RoomEnvironment();
+    const envMap = pmremGenerator.fromScene(roomEnv).texture;
+
+    this.scene.environment = envMap;
+    this.scene.environmentIntensity = 0.35;
+
+    roomEnv.dispose();
+    pmremGenerator.dispose();
+  }
+
+  private setupLighting(): void {
+    const hemiLight = new THREE.HemisphereLight(0xf5f0e8, 0x2a2d38, 0.45);
+    hemiLight.position.set(0, 20, 0);
+    this.scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight(0xfff4e4, 0.95);
+    keyLight.position.set(-8, 12, -6);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.width = 2048;
     keyLight.shadow.mapSize.height = 2048;
@@ -90,15 +115,13 @@ export class SceneManager {
     keyLight.shadow.camera.right = 20;
     keyLight.shadow.camera.top = 20;
     keyLight.shadow.camera.bottom = -20;
+    keyLight.shadow.bias = -0.0005;
+    keyLight.shadow.normalBias = 0.02;
     this.scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight(0xcce0ff, 0.6);
-    fillLight.position.set(5, 7, 3);
+    const fillLight = new THREE.DirectionalLight(0xc8dcff, 0.3);
+    fillLight.position.set(10, 8, 8);
     this.scene.add(fillLight);
-
-    const rimLight = new THREE.DirectionalLight(0xffeedd, 0.3);
-    rimLight.position.set(0, 5, -10);
-    this.scene.add(rimLight);
   }
 
   private setupEventListeners(): void {
@@ -141,8 +164,64 @@ export class SceneManager {
       beacon.scale.setScalar(0.8 + Math.sin(time * 3 + beacon.position.x) * 0.1);
     });
 
+    this.labels.forEach((label) => {
+      label.lookAt(this.camera.position);
+    });
+
     this.renderer.render(this.scene, this.camera);
   };
+
+  private createLabelSprite(label: string, status: string): THREE.Sprite {
+    const canvas = document.createElement('canvas');
+    const size = 256;
+    canvas.width = size;
+    canvas.height = size / 2;
+    const ctx = canvas.getContext('2d')!;
+
+    ctx.fillStyle = 'rgba(30, 32, 42, 0.85)';
+    ctx.beginPath();
+    ctx.roundRect(0, 0, canvas.width, canvas.height, 16);
+    ctx.fill();
+
+    const statusColor = {
+      active: '#22c55e',
+      idle: '#3b82f6',
+      blocked: '#ef4444',
+      offline: '#6b7280',
+    }[status] || '#6b7280';
+
+    ctx.fillStyle = statusColor;
+    ctx.beginPath();
+    ctx.arc(32, canvas.height / 2, 12, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.shadowColor = statusColor;
+    ctx.shadowBlur = 8;
+    ctx.beginPath();
+    ctx.arc(32, canvas.height / 2, 12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    ctx.fillStyle = '#e8e8f0';
+    ctx.font = 'bold 36px Inter, -apple-system, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, 56, canvas.height / 2);
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.needsUpdate = true;
+
+    const material = new THREE.SpriteMaterial({
+      map: texture,
+      transparent: true,
+      depthTest: false,
+    });
+
+    const sprite = new THREE.Sprite(material);
+    sprite.scale.set(2.0, 1.0, 1);
+
+    return sprite;
+  }
 
   async loadGLB(url: string): Promise<void> {
     return new Promise((resolve, reject) => {
@@ -205,6 +284,13 @@ export class SceneManager {
     });
     this.beacons.clear();
 
+    this.labels.forEach((label) => {
+      this.labelGroup.remove(label);
+      (label.material as THREE.SpriteMaterial).map?.dispose();
+      label.material.dispose();
+    });
+    this.labels.clear();
+
     agents.forEach((agent) => {
       let stationPos = this.stationPositions.get(agent.id);
       if (!stationPos) {
@@ -213,13 +299,13 @@ export class SceneManager {
         this.stationPositions.set(agent.id, stationPos);
       }
 
-      const geometry = new THREE.SphereGeometry(0.25, 16, 16);
+      const geometry = new THREE.SphereGeometry(0.2, 16, 16);
       const material = new THREE.MeshStandardMaterial({
         color: STATUS_COLORS[agent.status] || STATUS_COLORS.offline,
         emissive: STATUS_COLORS[agent.status] || STATUS_COLORS.offline,
-        emissiveIntensity: 0.5,
+        emissiveIntensity: 0.6,
         transparent: true,
-        opacity: 0.9,
+        opacity: 0.95,
       });
 
       const beacon = new THREE.Mesh(geometry, material);
@@ -229,6 +315,14 @@ export class SceneManager {
 
       this.beaconGroup.add(beacon);
       this.beacons.set(agent.id, beacon);
+
+      const labelSprite = this.createLabelSprite(agent.label, agent.status);
+      labelSprite.position.copy(stationPos.position);
+      labelSprite.position.y += 0.6;
+      labelSprite.userData.agentId = agent.id;
+
+      this.labelGroup.add(labelSprite);
+      this.labels.set(agent.id, labelSprite);
     });
   }
 
