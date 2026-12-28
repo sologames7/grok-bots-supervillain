@@ -1,0 +1,17 @@
+# Données locales et personnalisées
+local-data/
+*.local.*
+.env
+.env.*
+
+# Scènes et rendus locaux
+*.blend
+*.blend1
+*.blend2
+preview.png
+
+# Python et système
+__pycache__/
+*.py[cod]
+.venv/
+.DS_Store
