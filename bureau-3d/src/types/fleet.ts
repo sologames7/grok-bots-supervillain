@@ -1,4 +1,16 @@
 export type BotStatus = 'active' | 'idle' | 'blocked' | 'offline';
+export type HairStyle = 'short' | 'spiky' | 'bob' | 'bald' | 'ponytail';
+export type Accessory = 'none' | 'glasses' | 'cap' | 'headset' | 'crown';
+export type Expression = 'happy' | 'focused' | 'chill' | 'alert';
+
+export interface MiiAppearance {
+  skinColor: string;
+  shirtColor: string;
+  hairStyle: HairStyle;
+  hairColor: string;
+  accessory: Accessory;
+  expression: Expression;
+}
 
 export interface TokenQuota {
   used: number;
@@ -15,6 +27,9 @@ export interface BotAgent {
   currentTask: string | null;
   lastThought: string | null;
   tokenQuota: TokenQuota;
+  bio?: string;
+  position?: [number, number, number];
+  mii?: MiiAppearance;
 }
 
 export interface FleetData {
@@ -35,6 +50,23 @@ export interface AggregateQuota {
   limit: number;
   percentage: number;
 }
+
+export const DEFAULT_MII: MiiAppearance = {
+  skinColor: '#f5d0c5',
+  shirtColor: '#4a90d9',
+  hairStyle: 'short',
+  hairColor: '#3d2314',
+  accessory: 'none',
+  expression: 'happy',
+};
+
+export const ZONE_COLORS: Record<string, string> = {
+  Center: '#6366f1',
+  North: '#14b8a6',
+  East: '#f97316',
+  South: '#8b5cf6',
+  West: '#22c55e',
+};
 
 export function computeFleetCounts(agents: BotAgent[]): FleetCounts {
   return agents.reduce(

@@ -13,6 +13,15 @@ const DATABASE_URL = process.env.FLEET_DB_URL || '';
 const MAX_MODEL_SIZE = 25 * 1024 * 1024;
 const DB_POLL_INTERVAL = 3000;
 
+interface MiiAppearance {
+  skinColor: string;
+  shirtColor: string;
+  hairStyle: 'short' | 'spiky' | 'bob' | 'bald' | 'ponytail';
+  hairColor: string;
+  accessory: 'none' | 'glasses' | 'cap' | 'headset' | 'crown';
+  expression: 'happy' | 'focused' | 'chill' | 'alert';
+}
+
 interface BotAgent {
   id: string;
   label: string;
@@ -23,6 +32,9 @@ interface BotAgent {
   currentTask: string | null;
   lastThought: string | null;
   tokenQuota: { used: number; limit: number };
+  bio?: string;
+  position?: [number, number, number];
+  mii?: MiiAppearance;
 }
 
 interface FleetData {
@@ -242,7 +254,7 @@ function collectBody(req: http.IncomingMessage, maxSize: number): Promise<Buffer
 const server = http.createServer(async (req, res) => {
   const corsHeaders: Record<string, string> = {
     'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, PATCH, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
   };
 
@@ -337,6 +349,45 @@ const server = http.createServer(async (req, res) => {
       agent.activity = 'Processing';
       fleetData.timestamp = new Date().toISOString();
 
+      saveFleetData(fleetData);
+      await saveToDatabase(fleetData);
+      broadcastUpdate();
+
+      res.writeHead(200, { ...corsHeaders, 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(agent));
+    } catch (error) {
+      res.writeHead(400, { ...corsHeaders, 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: (error as Error).message }));
+    }
+    return;
+  }
+
+  const agentPatchMatch = url.pathname.match(/^\/api\/fleet\/agent\/([^/]+)$/);
+  if (agentPatchMatch && req.method === 'PATCH') {
+    const agentId = decodeURIComponent(agentPatchMatch[1]);
+
+    try {
+      const body = await collectBody(req, 10 * 1024);
+      const updates = JSON.parse(body.toString('utf-8'));
+
+      const agent = fleetData.agents.find((a) => a.id === agentId);
+      if (!agent) {
+        res.writeHead(404, { ...corsHeaders, 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Agent not found' }));
+        return;
+      }
+
+      if (updates.bio !== undefined) {
+        agent.bio = updates.bio;
+      }
+      if (updates.position !== undefined) {
+        agent.position = updates.position;
+      }
+      if (updates.mii !== undefined) {
+        agent.mii = { ...agent.mii, ...updates.mii };
+      }
+
+      fleetData.timestamp = new Date().toISOString();
       saveFleetData(fleetData);
       await saveToDatabase(fleetData);
       broadcastUpdate();

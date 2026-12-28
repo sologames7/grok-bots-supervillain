@@ -5,13 +5,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { SceneNode, StationPosition, BotAgent } from '@/types';
 import { CAMERA_PRESETS, generateDynamicPosition } from '@/types';
 import { parseSceneNodes, findStationPositions, getToggleableObjects } from '@/utils/sceneParser';
-
-const STATUS_COLORS: Record<string, number> = {
-  active: 0x22c55e,
-  idle: 0x3b82f6,
-  blocked: 0xef4444,
-  offline: 0x6b7280,
-};
+import { MiiAvatar } from './MiiAvatar';
 
 export class SceneManager {
   private container: HTMLElement;
@@ -26,19 +20,25 @@ export class SceneManager {
 
   private sceneNodes: SceneNode[] = [];
   private stationPositions: Map<string, StationPosition> = new Map();
-  private beacons: Map<string, THREE.Mesh> = new Map();
-  private labels: Map<string, THREE.Sprite> = new Map();
-  private beaconGroup: THREE.Group;
-  private labelGroup: THREE.Group;
+  private miis: Map<string, MiiAvatar> = new Map();
+  private miiGroup: THREE.Group;
   private loadedModel: THREE.Group | null = null;
+  private floorPlane: THREE.Plane;
 
   private onNodeClick: ((id: string) => void) | null = null;
+  private onAgentMove: ((id: string, position: [number, number, number]) => void) | null = null;
   private animationId: number = 0;
+
+  private isDragging: boolean = false;
+  private draggedMii: MiiAvatar | null = null;
+  private dragStartPos: THREE.Vector2 = new THREE.Vector2();
+  private dragThreshold: number = 5;
 
   constructor(container: HTMLElement) {
     this.container = container;
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x2a2d38);
+    this.floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
     this.camera = new THREE.PerspectiveCamera(
       50,
@@ -71,13 +71,9 @@ export class SceneManager {
     this.mouse = new THREE.Vector2();
     this.clock = new THREE.Clock();
 
-    this.beaconGroup = new THREE.Group();
-    this.beaconGroup.name = 'BeaconGroup';
-    this.scene.add(this.beaconGroup);
-
-    this.labelGroup = new THREE.Group();
-    this.labelGroup.name = 'LabelGroup';
-    this.scene.add(this.labelGroup);
+    this.miiGroup = new THREE.Group();
+    this.miiGroup.name = 'MiiGroup';
+    this.scene.add(this.miiGroup);
 
     this.setupEnvironment();
     this.setupLighting();
@@ -126,7 +122,9 @@ export class SceneManager {
 
   private setupEventListeners(): void {
     window.addEventListener('resize', this.handleResize);
-    this.renderer.domElement.addEventListener('click', this.handleClick);
+    this.renderer.domElement.addEventListener('pointerdown', this.handlePointerDown);
+    this.renderer.domElement.addEventListener('pointermove', this.handlePointerMove);
+    this.renderer.domElement.addEventListener('pointerup', this.handlePointerUp);
   }
 
   private handleResize = (): void => {
@@ -137,91 +135,102 @@ export class SceneManager {
     this.renderer.setSize(width, height);
   };
 
-  private handleClick = (event: MouseEvent): void => {
-    const rect = this.renderer.domElement.getBoundingClientRect();
-    this.mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-    this.mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+  private handlePointerDown = (event: PointerEvent): void => {
+    this.dragStartPos.set(event.clientX, event.clientY);
+    this.updateMouse(event);
 
     this.raycaster.setFromCamera(this.mouse, this.camera);
+    const miiArray = Array.from(this.miis.values());
+    const intersects = this.raycaster.intersectObjects(miiArray, true);
 
-    const beaconArray = Array.from(this.beacons.values());
-    const intersects = this.raycaster.intersectObjects(beaconArray, false);
-
-    if (intersects.length > 0 && this.onNodeClick) {
-      const beaconId = intersects[0].object.userData.agentId;
-      if (beaconId) {
-        this.onNodeClick(beaconId);
+    if (intersects.length > 0) {
+      let obj: THREE.Object3D | null = intersects[0].object;
+      while (obj && !(obj instanceof MiiAvatar)) {
+        obj = obj.parent;
+      }
+      if (obj instanceof MiiAvatar) {
+        this.draggedMii = obj;
       }
     }
   };
+
+  private handlePointerMove = (event: PointerEvent): void => {
+    if (!this.draggedMii) return;
+
+    const dx = event.clientX - this.dragStartPos.x;
+    const dy = event.clientY - this.dragStartPos.y;
+    const distance = Math.sqrt(dx * dx + dy * dy);
+
+    if (!this.isDragging && distance > this.dragThreshold) {
+      this.isDragging = true;
+      this.controls.enabled = false;
+      this.draggedMii.startGrab();
+    }
+
+    if (this.isDragging) {
+      this.updateMouse(event);
+      this.raycaster.setFromCamera(this.mouse, this.camera);
+
+      const intersectPoint = new THREE.Vector3();
+      this.raycaster.ray.intersectPlane(this.floorPlane, intersectPoint);
+
+      if (intersectPoint) {
+        this.draggedMii.position.x = intersectPoint.x;
+        this.draggedMii.position.z = intersectPoint.z;
+        this.draggedMii.position.y = 1.2;
+      }
+    }
+  };
+
+  private handlePointerUp = (_event: PointerEvent): void => {
+    if (this.draggedMii) {
+      if (this.isDragging) {
+        this.draggedMii.position.y = 0;
+        this.draggedMii.drop();
+
+        const agentId = this.draggedMii.userData.agentId;
+        const newPos: [number, number, number] = [
+          this.draggedMii.position.x,
+          0,
+          this.draggedMii.position.z,
+        ];
+
+        if (this.onAgentMove) {
+          this.onAgentMove(agentId, newPos);
+        }
+
+        this.controls.enabled = true;
+      } else {
+        const agentId = this.draggedMii.userData.agentId;
+        if (this.onNodeClick) {
+          this.onNodeClick(agentId);
+        }
+      }
+    }
+
+    this.isDragging = false;
+    this.draggedMii = null;
+  };
+
+  private updateMouse(event: PointerEvent): void {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    this.mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    this.mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+  }
 
   private animate = (): void => {
     this.animationId = requestAnimationFrame(this.animate);
     this.controls.update();
 
     const time = this.clock.getElapsedTime();
-    this.beacons.forEach((beacon) => {
-      beacon.scale.setScalar(0.8 + Math.sin(time * 3 + beacon.position.x) * 0.1);
-    });
+    const dt = this.clock.getDelta();
 
-    this.labels.forEach((label) => {
-      label.lookAt(this.camera.position);
+    this.miis.forEach((mii) => {
+      mii.animate(time, dt);
     });
 
     this.renderer.render(this.scene, this.camera);
   };
-
-  private createLabelSprite(label: string, status: string): THREE.Sprite {
-    const canvas = document.createElement('canvas');
-    const size = 256;
-    canvas.width = size;
-    canvas.height = size / 2;
-    const ctx = canvas.getContext('2d')!;
-
-    ctx.fillStyle = 'rgba(30, 32, 42, 0.85)';
-    ctx.beginPath();
-    ctx.roundRect(0, 0, canvas.width, canvas.height, 16);
-    ctx.fill();
-
-    const statusColor = {
-      active: '#22c55e',
-      idle: '#3b82f6',
-      blocked: '#ef4444',
-      offline: '#6b7280',
-    }[status] || '#6b7280';
-
-    ctx.fillStyle = statusColor;
-    ctx.beginPath();
-    ctx.arc(32, canvas.height / 2, 12, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.shadowColor = statusColor;
-    ctx.shadowBlur = 8;
-    ctx.beginPath();
-    ctx.arc(32, canvas.height / 2, 12, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.shadowBlur = 0;
-
-    ctx.fillStyle = '#e8e8f0';
-    ctx.font = 'bold 36px Inter, -apple-system, sans-serif';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(label, 56, canvas.height / 2);
-
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.needsUpdate = true;
-
-    const material = new THREE.SpriteMaterial({
-      map: texture,
-      transparent: true,
-      depthTest: false,
-    });
-
-    const sprite = new THREE.Sprite(material);
-    sprite.scale.set(2.0, 1.0, 1);
-
-    return sprite;
-  }
 
   async loadGLB(url: string): Promise<void> {
     return new Promise((resolve, reject) => {
@@ -272,65 +281,54 @@ export class SceneManager {
     }
   }
 
-  updateBeacons(agents: BotAgent[]): void {
+  updateMiis(agents: BotAgent[]): void {
     if (this.loadedModel) {
       this.stationPositions = findStationPositions(this.loadedModel, agents);
     }
 
-    this.beacons.forEach((beacon) => {
-      this.beaconGroup.remove(beacon);
-      beacon.geometry.dispose();
-      (beacon.material as THREE.Material).dispose();
-    });
-    this.beacons.clear();
-
-    this.labels.forEach((label) => {
-      this.labelGroup.remove(label);
-      (label.material as THREE.SpriteMaterial).map?.dispose();
-      label.material.dispose();
-    });
-    this.labels.clear();
+    const existingIds = new Set(this.miis.keys());
 
     agents.forEach((agent) => {
-      let stationPos = this.stationPositions.get(agent.id);
-      if (!stationPos) {
-        const pos = generateDynamicPosition(agent.zone, 0);
-        stationPos = { id: agent.id, position: new THREE.Vector3(...pos), found: false };
-        this.stationPositions.set(agent.id, stationPos);
+      existingIds.delete(agent.id);
+
+      let mii = this.miis.get(agent.id);
+      if (!mii) {
+        mii = new MiiAvatar(agent);
+        this.miiGroup.add(mii);
+        this.miis.set(agent.id, mii);
+      } else {
+        mii.updateAgent(agent);
       }
 
-      const geometry = new THREE.SphereGeometry(0.2, 16, 16);
-      const material = new THREE.MeshStandardMaterial({
-        color: STATUS_COLORS[agent.status] || STATUS_COLORS.offline,
-        emissive: STATUS_COLORS[agent.status] || STATUS_COLORS.offline,
-        emissiveIntensity: 0.6,
-        transparent: true,
-        opacity: 0.95,
-      });
+      if (agent.position) {
+        mii.position.set(agent.position[0], agent.position[1], agent.position[2]);
+      } else {
+        const stationPos = this.stationPositions.get(agent.id);
+        if (stationPos) {
+          mii.position.set(stationPos.position.x, 0, stationPos.position.z);
+        } else {
+          const pos = generateDynamicPosition(agent.zone, 0);
+          mii.position.set(pos[0], 0, pos[2]);
+        }
+      }
+    });
 
-      const beacon = new THREE.Mesh(geometry, material);
-      beacon.position.copy(stationPos.position);
-      beacon.userData.agentId = agent.id;
-      beacon.name = `Beacon_${agent.id}`;
-
-      this.beaconGroup.add(beacon);
-      this.beacons.set(agent.id, beacon);
-
-      const labelSprite = this.createLabelSprite(agent.label, agent.status);
-      labelSprite.position.copy(stationPos.position);
-      labelSprite.position.y += 0.6;
-      labelSprite.userData.agentId = agent.id;
-
-      this.labelGroup.add(labelSprite);
-      this.labels.set(agent.id, labelSprite);
+    existingIds.forEach((id) => {
+      const mii = this.miis.get(id);
+      if (mii) {
+        mii.dispose();
+        this.miiGroup.remove(mii);
+        this.miis.delete(id);
+      }
     });
   }
 
   focusOnStation(agentId: string, animate: boolean = true): void {
-    const position = this.stationPositions.get(agentId);
-    if (!position) return;
+    const mii = this.miis.get(agentId);
+    if (!mii) return;
 
-    const targetPos = position.position.clone();
+    const targetPos = mii.position.clone();
+    targetPos.y = 0.8;
     const cameraOffset = new THREE.Vector3(3, 2, 3);
     const newCameraPos = targetPos.clone().add(cameraOffset);
 
@@ -378,13 +376,25 @@ export class SceneManager {
     this.onNodeClick = handler;
   }
 
+  setMoveHandler(handler: (id: string, position: [number, number, number]) => void): void {
+    this.onAgentMove = handler;
+  }
+
+  getMii(agentId: string): MiiAvatar | undefined {
+    return this.miis.get(agentId);
+  }
+
   dispose(): void {
     cancelAnimationFrame(this.animationId);
     window.removeEventListener('resize', this.handleResize);
-    this.renderer.domElement.removeEventListener('click', this.handleClick);
+    this.renderer.domElement.removeEventListener('pointerdown', this.handlePointerDown);
+    this.renderer.domElement.removeEventListener('pointermove', this.handlePointerMove);
+    this.renderer.domElement.removeEventListener('pointerup', this.handlePointerUp);
 
     this.controls.dispose();
     this.renderer.dispose();
+
+    this.miis.forEach((mii) => mii.dispose());
 
     if (this.loadedModel) {
       this.scene.remove(this.loadedModel);

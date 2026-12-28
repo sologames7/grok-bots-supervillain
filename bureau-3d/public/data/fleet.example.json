@@ -10,7 +10,9 @@
       "activity": "Supervision",
       "currentTask": "Monitoring fleet operations",
       "lastThought": "All systems operational",
-      "tokenQuota": { "used": 45000, "limit": 100000 }
+      "tokenQuota": { "used": 45000, "limit": 100000 },
+      "bio": "Central oversight coordinator",
+      "mii": { "skinColor": "#e8beac", "shirtColor": "#1e3a5f", "hairStyle": "short", "hairColor": "#2c1810", "accessory": "headset", "expression": "focused" }
     },
     {
       "id": "Bot_01",
@@ -21,7 +23,9 @@
       "activity": "Processing",
       "currentTask": "Data analysis routine",
       "lastThought": "Processing batch 42",
-      "tokenQuota": { "used": 12500, "limit": 50000 }
+      "tokenQuota": { "used": 12500, "limit": 50000 },
+      "bio": "Data analysis specialist",
+      "mii": { "skinColor": "#f5d0c5", "shirtColor": "#14b8a6", "hairStyle": "spiky", "hairColor": "#1a1a1a", "accessory": "none", "expression": "happy" }
     },
     {
       "id": "Bot_02",
@@ -32,7 +36,9 @@
       "activity": "Standby",
       "currentTask": null,
       "lastThought": "Awaiting instructions",
-      "tokenQuota": { "used": 8000, "limit": 50000 }
+      "tokenQuota": { "used": 8000, "limit": 50000 },
+      "bio": "General purpose assistant",
+      "mii": { "skinColor": "#d4a574", "shirtColor": "#14b8a6", "hairStyle": "bob", "hairColor": "#8b4513", "accessory": "glasses", "expression": "chill" }
     },
     {
       "id": "Bot_03",
@@ -43,7 +49,9 @@
       "activity": "Computing",
       "currentTask": "Report generation",
       "lastThought": "Compiling results",
-      "tokenQuota": { "used": 23000, "limit": 50000 }
+      "tokenQuota": { "used": 23000, "limit": 50000 },
+      "bio": "Report automation",
+      "mii": { "skinColor": "#f5d0c5", "shirtColor": "#14b8a6", "hairStyle": "ponytail", "hairColor": "#654321", "accessory": "none", "expression": "focused" }
     },
     {
       "id": "Bot_04",
@@ -54,7 +62,9 @@
       "activity": "Waiting",
       "currentTask": "External API call",
       "lastThought": "Waiting for response",
-      "tokenQuota": { "used": 15000, "limit": 50000 }
+      "tokenQuota": { "used": 15000, "limit": 50000 },
+      "bio": "API integration handler",
+      "mii": { "skinColor": "#c68642", "shirtColor": "#14b8a6", "hairStyle": "short", "hairColor": "#1a1a1a", "accessory": "cap", "expression": "alert" }
     },
     {
       "id": "Bot_05",
@@ -65,7 +75,9 @@
       "activity": "Processing",
       "currentTask": "File indexing",
       "lastThought": "Scanning directory structure",
-      "tokenQuota": { "used": 31000, "limit": 50000 }
+      "tokenQuota": { "used": 31000, "limit": 50000 },
+      "bio": "File system organizer",
+      "mii": { "skinColor": "#f5d0c5", "shirtColor": "#f97316", "hairStyle": "bald", "hairColor": "#000000", "accessory": "headset", "expression": "focused" }
     },
     {
       "id": "Bot_06",
@@ -76,7 +88,9 @@
       "activity": "Standby",
       "currentTask": null,
       "lastThought": "Ready for assignment",
-      "tokenQuota": { "used": 5000, "limit": 50000 }
+      "tokenQuota": { "used": 5000, "limit": 50000 },
+      "bio": "Quick response unit",
+      "mii": { "skinColor": "#8d5524", "shirtColor": "#f97316", "hairStyle": "short", "hairColor": "#1a1a1a", "accessory": "none", "expression": "happy" }
     },
     {
       "id": "Bot_07",
@@ -87,7 +101,9 @@
       "activity": "Maintenance",
       "currentTask": null,
       "lastThought": "System update in progress",
-      "tokenQuota": { "used": 0, "limit": 50000 }
+      "tokenQuota": { "used": 0, "limit": 50000 },
+      "bio": "Under maintenance",
+      "mii": { "skinColor": "#f5d0c5", "shirtColor": "#f97316", "hairStyle": "spiky", "hairColor": "#ff6b35", "accessory": "crown", "expression": "chill" }
     },
     {
       "id": "Bot_08",
@@ -98,7 +114,9 @@
       "activity": "Computing",
       "currentTask": "Pattern recognition",
       "lastThought": "Analyzing dataset",
-      "tokenQuota": { "used": 28000, "limit": 50000 }
+      "tokenQuota": { "used": 28000, "limit": 50000 },
+      "bio": "Pattern analysis expert",
+      "mii": { "skinColor": "#e8beac", "shirtColor": "#f97316", "hairStyle": "bob", "hairColor": "#2c1810", "accessory": "glasses", "expression": "focused" }
     },
     {
       "id": "Bot_09",
@@ -109,7 +127,9 @@
       "activity": "Standby",
       "currentTask": null,
       "lastThought": "Completed last task",
-      "tokenQuota": { "used": 42000, "limit": 50000 }
+      "tokenQuota": { "used": 42000, "limit": 50000 },
+      "bio": "Task completion tracker",
+      "mii": { "skinColor": "#f5d0c5", "shirtColor": "#8b5cf6", "hairStyle": "ponytail", "hairColor": "#1a1a1a", "accessory": "none", "expression": "happy" }
     },
     {
       "id": "Bot_10",
@@ -120,7 +140,9 @@
       "activity": "Processing",
       "currentTask": "Log aggregation",
       "lastThought": "Merging log files",
-      "tokenQuota": { "used": 19000, "limit": 50000 }
+      "tokenQuota": { "used": 19000, "limit": 50000 },
+      "bio": "Log management specialist",
+      "mii": { "skinColor": "#d4a574", "shirtColor": "#8b5cf6", "hairStyle": "short", "hairColor": "#654321", "accessory": "headset", "expression": "focused" }
     },
     {
       "id": "Bot_11",
@@ -131,7 +153,9 @@
       "activity": "Waiting",
       "currentTask": "Database query",
       "lastThought": "Query timeout",
-      "tokenQuota": { "used": 36000, "limit": 50000 }
+      "tokenQuota": { "used": 36000, "limit": 50000 },
+      "bio": "Database operations",
+      "mii": { "skinColor": "#f5d0c5", "shirtColor": "#8b5cf6", "hairStyle": "spiky", "hairColor": "#8b4513", "accessory": "glasses", "expression": "alert" }
     },
     {
       "id": "Bot_12",
@@ -142,7 +166,9 @@
       "activity": "Computing",
       "currentTask": "Optimization routine",
       "lastThought": "Iteration 156 of 500",
-      "tokenQuota": { "used": 47000, "limit": 50000 }
+      "tokenQuota": { "used": 47000, "limit": 50000 },
+      "bio": "Optimization engine",
+      "mii": { "skinColor": "#c68642", "shirtColor": "#8b5cf6", "hairStyle": "bald", "hairColor": "#000000", "accessory": "none", "expression": "focused" }
     },
     {
       "id": "Bot_13",
@@ -153,7 +179,9 @@
       "activity": "Standby",
       "currentTask": null,
       "lastThought": "Waiting for work",
-      "tokenQuota": { "used": 11000, "limit": 50000 }
+      "tokenQuota": { "used": 11000, "limit": 50000 },
+      "bio": "Flexible worker",
+      "mii": { "skinColor": "#f5d0c5", "shirtColor": "#22c55e", "hairStyle": "bob", "hairColor": "#1a1a1a", "accessory": "cap", "expression": "chill" }
     },
     {
       "id": "Bot_14",
@@ -164,7 +192,9 @@
       "activity": "Processing",
       "currentTask": "Data validation",
       "lastThought": "Checking integrity",
-      "tokenQuota": { "used": 22000, "limit": 50000 }
+      "tokenQuota": { "used": 22000, "limit": 50000 },
+      "bio": "Quality assurance",
+      "mii": { "skinColor": "#8d5524", "shirtColor": "#22c55e", "hairStyle": "short", "hairColor": "#2c1810", "accessory": "glasses", "expression": "focused" }
     },
     {
       "id": "Bot_15",
@@ -175,7 +205,9 @@
       "activity": "Computing",
       "currentTask": "Model training",
       "lastThought": "Epoch 45 complete",
-      "tokenQuota": { "used": 48500, "limit": 50000 }
+      "tokenQuota": { "used": 48500, "limit": 50000 },
+      "bio": "ML training specialist",
+      "mii": { "skinColor": "#e8beac", "shirtColor": "#22c55e", "hairStyle": "ponytail", "hairColor": "#654321", "accessory": "headset", "expression": "focused" }
     },
     {
       "id": "Bot_16",
@@ -186,7 +218,9 @@
       "activity": "Standby",
       "currentTask": null,
       "lastThought": "Available",
-      "tokenQuota": { "used": 3000, "limit": 50000 }
+      "tokenQuota": { "used": 3000, "limit": 50000 },
+      "bio": "On-call responder",
+      "mii": { "skinColor": "#f5d0c5", "shirtColor": "#22c55e", "hairStyle": "spiky", "hairColor": "#ff6b35", "accessory": "crown", "expression": "happy" }
     }
   ]
 }

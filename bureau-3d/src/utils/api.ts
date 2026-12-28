@@ -40,6 +40,29 @@ export async function dispatchTask(agentId: string, task: string): Promise<BotAg
   }
 }
 
+export async function updateAgent(
+  agentId: string,
+  updates: Partial<Pick<BotAgent, 'bio' | 'position' | 'mii'>>
+): Promise<BotAgent | null> {
+  try {
+    const response = await fetch(`${FLEET_API_URL}/agent/${agentId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updates),
+    });
+
+    if (!response.ok) {
+      console.warn(`Update failed: HTTP ${response.status}`);
+      return null;
+    }
+
+    return await response.json();
+  } catch (error) {
+    console.warn('Update API unavailable');
+    return null;
+  }
+}
+
 export function createEventSource(onMessage: (data: FleetData) => void): EventSource | null {
   try {
     const eventSource = new EventSource(FLEET_STREAM_URL);

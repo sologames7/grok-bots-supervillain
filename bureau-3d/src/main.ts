@@ -8,8 +8,8 @@ import {
   createInspectorPanel,
 } from './components/UI';
 import { createFleetStore } from './hooks/useFleet';
-import { getModelUrl, getFallbackModelUrl } from './utils/api';
-import type { CameraPreset, SceneNode, FleetData } from './types';
+import { getModelUrl, getFallbackModelUrl, updateAgent } from './utils/api';
+import type { CameraPreset, SceneNode, FleetData, BotAgent, MiiAppearance } from './types';
 import './styles.css';
 
 async function main(): Promise<void> {
@@ -77,7 +77,24 @@ async function main(): Promise<void> {
     updateUI();
   });
 
-  const inspector = createInspectorPanel(uiContainer);
+  const inspector = createInspectorPanel(
+    uiContainer,
+    async (agentId: string, task: string) => {
+      await fleet.dispatch(agentId, task);
+      updateUI();
+    },
+    async (agentId: string, updates: Partial<Pick<BotAgent, 'bio' | 'mii'>>) => {
+      const result = await updateAgent(agentId, updates);
+      if (result) {
+        const agent = fleet.agents.find((a) => a.id === agentId);
+        if (agent) {
+          if (updates.bio !== undefined) agent.bio = updates.bio;
+          if (updates.mii !== undefined) agent.mii = { ...agent.mii, ...updates.mii } as MiiAppearance;
+          scene.updateMiis(fleet.agents);
+        }
+      }
+    }
+  );
 
   scene.setClickHandler((id: string) => {
     fleet.selectAgent(id);
@@ -85,16 +102,23 @@ async function main(): Promise<void> {
     updateUI();
   });
 
+  scene.setMoveHandler(async (id: string, position: [number, number, number]) => {
+    const result = await updateAgent(id, { position });
+    if (result) {
+      const agent = fleet.agents.find((a) => a.id === id);
+      if (agent) {
+        agent.position = position;
+      }
+    }
+  });
+
   function updateUI(): void {
     topBar.update(fleet.counts, fleet.aggregateQuota);
     fleetList.update(fleet.agents, fleet.selectedAgent?.id ?? null);
-    scene.updateBeacons(fleet.agents);
+    scene.updateMiis(fleet.agents);
 
     if (fleet.selectedAgent) {
-      inspector.show(fleet.selectedAgent, async (task: string) => {
-        await fleet.dispatch(fleet.selectedAgent!.id, task);
-        updateUI();
-      });
+      inspector.show(fleet.selectedAgent);
     } else {
       inspector.hide();
     }
