@@ -5,6 +5,8 @@ import { fileURLToPath } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3001;
+const FLEET_SYNC_TOKEN = process.env.FLEET_SYNC_TOKEN || '';
+const MAX_MODEL_SIZE = 25 * 1024 * 1024; // 25 MB
 
 interface BotAgent {
   id: string;
@@ -23,29 +25,35 @@ interface FleetData {
   agents: BotAgent[];
 }
 
-const LOCAL_DATA_PATH = path.join(__dirname, '..', 'local-data', 'fleet.json');
-const EXAMPLE_DATA_PATH = path.join(__dirname, '..', 'public', 'data', 'fleet.example.json');
+const DATA_DIR = path.join(__dirname, '..', 'data');
+const LIVE_FLEET_PATH = path.join(DATA_DIR, 'fleet.live.json');
+const LIVE_MODEL_PATH = path.join(DATA_DIR, 'current.glb');
+const EXAMPLE_FLEET_PATH = path.join(__dirname, '..', 'public', 'data', 'fleet.example.json');
+const DEFAULT_MODEL_PATH = path.join(__dirname, '..', 'public', 'models', 'hq-base.glb');
+const DIST_DIR = path.join(__dirname, '..', 'dist');
+
+function ensureDataDir(): void {
+  if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+  }
+}
 
 function loadFleetData(): FleetData {
   try {
-    if (fs.existsSync(LOCAL_DATA_PATH)) {
-      const data = fs.readFileSync(LOCAL_DATA_PATH, 'utf-8');
+    if (fs.existsSync(LIVE_FLEET_PATH)) {
+      const data = fs.readFileSync(LIVE_FLEET_PATH, 'utf-8');
       return JSON.parse(data);
     }
   } catch (error) {
-    console.warn('Could not load local fleet data, using example');
+    console.warn('Could not load live fleet data, using example');
   }
-
-  const data = fs.readFileSync(EXAMPLE_DATA_PATH, 'utf-8');
+  const data = fs.readFileSync(EXAMPLE_FLEET_PATH, 'utf-8');
   return JSON.parse(data);
 }
 
 function saveFleetData(data: FleetData): void {
-  const dir = path.dirname(LOCAL_DATA_PATH);
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
-  }
-  fs.writeFileSync(LOCAL_DATA_PATH, JSON.stringify(data, null, 2));
+  ensureDataDir();
+  fs.writeFileSync(LIVE_FLEET_PATH, JSON.stringify(data, null, 2));
 }
 
 let fleetData = loadFleetData();
@@ -58,26 +66,77 @@ function broadcastUpdate(): void {
   });
 }
 
-if (fs.existsSync(LOCAL_DATA_PATH)) {
-  fs.watch(path.dirname(LOCAL_DATA_PATH), (eventType, filename) => {
-    if (filename === 'fleet.json' && eventType === 'change') {
-      try {
-        fleetData = loadFleetData();
-        fleetData.timestamp = new Date().toISOString();
-        broadcastUpdate();
-        console.log('Fleet data updated from file');
-      } catch {
-        console.warn('Failed to reload fleet data');
+function checkAuth(req: http.IncomingMessage): boolean {
+  if (!FLEET_SYNC_TOKEN) return false;
+  const auth = req.headers.authorization;
+  if (!auth) return false;
+  const [type, token] = auth.split(' ');
+  return type === 'Bearer' && token === FLEET_SYNC_TOKEN;
+}
+
+function getMimeType(filepath: string): string {
+  const ext = path.extname(filepath).toLowerCase();
+  const mimeTypes: Record<string, string> = {
+    '.html': 'text/html',
+    '.js': 'application/javascript',
+    '.css': 'text/css',
+    '.json': 'application/json',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.gif': 'image/gif',
+    '.svg': 'image/svg+xml',
+    '.glb': 'model/gltf-binary',
+    '.gltf': 'model/gltf+json',
+    '.woff': 'font/woff',
+    '.woff2': 'font/woff2',
+  };
+  return mimeTypes[ext] || 'application/octet-stream';
+}
+
+function serveStaticFile(res: http.ServerResponse, filepath: string): void {
+  if (!fs.existsSync(filepath)) {
+    res.writeHead(404, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: 'Not found' }));
+    return;
+  }
+
+  const stat = fs.statSync(filepath);
+  const mimeType = getMimeType(filepath);
+
+  res.writeHead(200, {
+    'Content-Type': mimeType,
+    'Content-Length': stat.size,
+    'Cache-Control': mimeType.startsWith('model/') ? 'no-cache' : 'public, max-age=31536000',
+  });
+
+  fs.createReadStream(filepath).pipe(res);
+}
+
+function collectBody(req: http.IncomingMessage, maxSize: number): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+
+    req.on('data', (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > maxSize) {
+        reject(new Error('Payload too large'));
+        req.destroy();
+        return;
       }
-    }
+      chunks.push(chunk);
+    });
+
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
   });
 }
 
-const server = http.createServer((req, res) => {
-  const corsHeaders = {
+const server = http.createServer(async (req, res) => {
+  const corsHeaders: Record<string, string> = {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
   };
 
   if (req.method === 'OPTIONS') {
@@ -88,7 +147,15 @@ const server = http.createServer((req, res) => {
 
   const url = new URL(req.url || '/', `http://localhost:${PORT}`);
 
-  if (url.pathname === '/api/events' && req.method === 'GET') {
+  // API: GET /api/fleet - return current fleet data
+  if (url.pathname === '/api/fleet' && req.method === 'GET') {
+    res.writeHead(200, { ...corsHeaders, 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(fleetData));
+    return;
+  }
+
+  // API: GET /api/fleet/stream - SSE endpoint
+  if (url.pathname === '/api/fleet/stream' && req.method === 'GET') {
     res.writeHead(200, {
       ...corsHeaders,
       'Content-Type': 'text/event-stream',
@@ -105,55 +172,131 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  if (url.pathname === '/api/fleet' && req.method === 'GET') {
-    res.writeHead(200, {
-      ...corsHeaders,
-      'Content-Type': 'application/json',
-    });
-    res.end(JSON.stringify(fleetData));
+  // API: POST /api/fleet - update fleet data (requires auth)
+  if (url.pathname === '/api/fleet' && req.method === 'POST') {
+    if (!checkAuth(req)) {
+      res.writeHead(401, { ...corsHeaders, 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Unauthorized' }));
+      return;
+    }
+
+    try {
+      const body = await collectBody(req, 1024 * 1024); // 1 MB max
+      const newData: FleetData = JSON.parse(body.toString('utf-8'));
+
+      if (!Array.isArray(newData.agents)) {
+        throw new Error('Invalid fleet data: agents must be an array');
+      }
+
+      newData.timestamp = new Date().toISOString();
+      fleetData = newData;
+      saveFleetData(fleetData);
+      broadcastUpdate();
+
+      res.writeHead(200, { ...corsHeaders, 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ success: true, agentCount: fleetData.agents.length }));
+    } catch (error) {
+      res.writeHead(400, { ...corsHeaders, 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: (error as Error).message }));
+    }
     return;
   }
 
-  if (url.pathname === '/api/dispatch' && req.method === 'POST') {
-    let body = '';
-    req.on('data', (chunk) => {
-      body += chunk;
-    });
+  // API: POST /api/fleet/dispatch - dispatch task to agent (requires auth)
+  if (url.pathname === '/api/fleet/dispatch' && req.method === 'POST') {
+    if (!checkAuth(req)) {
+      res.writeHead(401, { ...corsHeaders, 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Unauthorized' }));
+      return;
+    }
 
-    req.on('end', () => {
-      try {
-        const { agentId, task } = JSON.parse(body);
+    try {
+      const body = await collectBody(req, 10 * 1024);
+      const { agentId, task } = JSON.parse(body.toString('utf-8'));
 
-        const agent = fleetData.agents.find((a) => a.id === agentId);
-        if (!agent) {
-          res.writeHead(404, { ...corsHeaders, 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'Agent not found' }));
-          return;
-        }
-
-        if (agent.status !== 'idle') {
-          res.writeHead(400, { ...corsHeaders, 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'Agent is not idle' }));
-          return;
-        }
-
-        agent.status = 'active';
-        agent.currentTask = task;
-        agent.lastThought = `Task assigned: ${task}`;
-        agent.activity = 'Processing';
-        fleetData.timestamp = new Date().toISOString();
-
-        saveFleetData(fleetData);
-        broadcastUpdate();
-
-        res.writeHead(200, { ...corsHeaders, 'Content-Type': 'application/json' });
-        res.end(JSON.stringify(agent));
-      } catch {
-        res.writeHead(400, { ...corsHeaders, 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'Invalid request body' }));
+      const agent = fleetData.agents.find((a) => a.id === agentId);
+      if (!agent) {
+        res.writeHead(404, { ...corsHeaders, 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Agent not found' }));
+        return;
       }
-    });
+
+      if (agent.status !== 'idle') {
+        res.writeHead(400, { ...corsHeaders, 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Agent is not idle' }));
+        return;
+      }
+
+      agent.status = 'active';
+      agent.currentTask = task;
+      agent.lastThought = `Task assigned: ${task}`;
+      agent.activity = 'Processing';
+      fleetData.timestamp = new Date().toISOString();
+
+      saveFleetData(fleetData);
+      broadcastUpdate();
+
+      res.writeHead(200, { ...corsHeaders, 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(agent));
+    } catch (error) {
+      res.writeHead(400, { ...corsHeaders, 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: (error as Error).message }));
+    }
     return;
+  }
+
+  // API: GET /api/model/current.glb - serve runtime model or default
+  if (url.pathname === '/api/model/current.glb' && req.method === 'GET') {
+    const modelPath = fs.existsSync(LIVE_MODEL_PATH) ? LIVE_MODEL_PATH : DEFAULT_MODEL_PATH;
+    serveStaticFile(res, modelPath);
+    return;
+  }
+
+  // API: POST /api/model - upload runtime model (requires auth)
+  if (url.pathname === '/api/model' && req.method === 'POST') {
+    if (!checkAuth(req)) {
+      res.writeHead(401, { ...corsHeaders, 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Unauthorized' }));
+      return;
+    }
+
+    try {
+      const body = await collectBody(req, MAX_MODEL_SIZE);
+      ensureDataDir();
+      fs.writeFileSync(LIVE_MODEL_PATH, body);
+
+      res.writeHead(200, { ...corsHeaders, 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ success: true, size: body.length }));
+    } catch (error) {
+      const message = (error as Error).message;
+      const status = message === 'Payload too large' ? 413 : 400;
+      res.writeHead(status, { ...corsHeaders, 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: message }));
+    }
+    return;
+  }
+
+  // Serve static files from dist/ (production build)
+  if (fs.existsSync(DIST_DIR)) {
+    let filepath = path.join(DIST_DIR, url.pathname);
+
+    if (fs.existsSync(filepath) && fs.statSync(filepath).isDirectory()) {
+      filepath = path.join(filepath, 'index.html');
+    }
+
+    if (fs.existsSync(filepath) && fs.statSync(filepath).isFile()) {
+      serveStaticFile(res, filepath);
+      return;
+    }
+
+    // SPA fallback: serve index.html for non-API, non-file routes
+    if (!url.pathname.startsWith('/api/')) {
+      const indexPath = path.join(DIST_DIR, 'index.html');
+      if (fs.existsSync(indexPath)) {
+        serveStaticFile(res, indexPath);
+        return;
+      }
+    }
   }
 
   res.writeHead(404, { ...corsHeaders, 'Content-Type': 'application/json' });
@@ -161,8 +304,9 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`Fleet sync server running on http://localhost:${PORT}`);
-  console.log(`SSE endpoint: http://localhost:${PORT}/api/events`);
-  console.log(`Fleet data: http://localhost:${PORT}/api/fleet`);
-  console.log(`Dispatch: POST http://localhost:${PORT}/api/dispatch`);
+  console.log(`Bureau 3D server running on http://localhost:${PORT}`);
+  console.log(`Fleet API: GET/POST /api/fleet`);
+  console.log(`Fleet SSE: GET /api/fleet/stream`);
+  console.log(`Model API: GET /api/model/current.glb, POST /api/model`);
+  console.log(`Auth required for POST endpoints: Bearer ${FLEET_SYNC_TOKEN ? '[configured]' : '[not set]'}`);
 });

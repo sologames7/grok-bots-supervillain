@@ -56,25 +56,38 @@ export function createCameraControls(
 
 export function createFileDropZone(
   container: HTMLElement,
-  onFile: (file: File) => void
+  onGLBFile: (file: File) => void,
+  onFleetFile?: (file: File) => void
 ): HTMLElement {
   const zone = document.createElement('div');
   zone.className = 'file-controls';
   zone.innerHTML = `
     <input type="file" id="glb-input" accept=".glb,.gltf" style="display: none;">
+    <input type="file" id="fleet-input" accept=".json" style="display: none;">
     <button class="file-btn">Load .GLB</button>
+    <button class="file-btn fleet-btn">Load Fleet JSON</button>
     <div class="drop-hint">or drag & drop</div>
   `;
 
-  const input = zone.querySelector('#glb-input') as HTMLInputElement;
-  const btn = zone.querySelector('.file-btn') as HTMLButtonElement;
+  const glbInput = zone.querySelector('#glb-input') as HTMLInputElement;
+  const fleetInput = zone.querySelector('#fleet-input') as HTMLInputElement;
+  const glbBtn = zone.querySelector('.file-btn:not(.fleet-btn)') as HTMLButtonElement;
+  const fleetBtn = zone.querySelector('.fleet-btn') as HTMLButtonElement;
 
-  btn.addEventListener('click', () => input.click());
+  glbBtn.addEventListener('click', () => glbInput.click());
+  fleetBtn.addEventListener('click', () => fleetInput.click());
 
-  input.addEventListener('change', () => {
-    if (input.files?.[0]) {
-      onFile(input.files[0]);
-      input.value = '';
+  glbInput.addEventListener('change', () => {
+    if (glbInput.files?.[0]) {
+      onGLBFile(glbInput.files[0]);
+      glbInput.value = '';
+    }
+  });
+
+  fleetInput.addEventListener('change', () => {
+    if (fleetInput.files?.[0] && onFleetFile) {
+      onFleetFile(fleetInput.files[0]);
+      fleetInput.value = '';
     }
   });
 
@@ -91,8 +104,12 @@ export function createFileDropZone(
     e.preventDefault();
     zone.classList.remove('drag-over');
     const file = e.dataTransfer?.files[0];
-    if (file && (file.name.endsWith('.glb') || file.name.endsWith('.gltf'))) {
-      onFile(file);
+    if (file) {
+      if (file.name.endsWith('.glb') || file.name.endsWith('.gltf')) {
+        onGLBFile(file);
+      } else if (file.name.endsWith('.json') && onFleetFile) {
+        onFleetFile(file);
+      }
     }
   });
 

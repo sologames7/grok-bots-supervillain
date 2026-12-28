@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { SceneNode, StationPosition, BotAgent } from '@/types';
-import { CAMERA_PRESETS } from '@/types';
+import { CAMERA_PRESETS, generateDynamicPosition } from '@/types';
 import { parseSceneNodes, findStationPositions, getToggleableObjects } from '@/utils/sceneParser';
 
 const STATUS_COLORS: Record<string, number> = {
@@ -194,6 +194,10 @@ export class SceneManager {
   }
 
   updateBeacons(agents: BotAgent[]): void {
+    if (this.loadedModel) {
+      this.stationPositions = findStationPositions(this.loadedModel, agents);
+    }
+
     this.beacons.forEach((beacon) => {
       this.beaconGroup.remove(beacon);
       beacon.geometry.dispose();
@@ -202,8 +206,12 @@ export class SceneManager {
     this.beacons.clear();
 
     agents.forEach((agent) => {
-      const stationPos = this.stationPositions.get(agent.id);
-      if (!stationPos) return;
+      let stationPos = this.stationPositions.get(agent.id);
+      if (!stationPos) {
+        const pos = generateDynamicPosition(agent.zone, 0);
+        stationPos = { id: agent.id, position: new THREE.Vector3(...pos), found: false };
+        this.stationPositions.set(agent.id, stationPos);
+      }
 
       const geometry = new THREE.SphereGeometry(0.25, 16, 16);
       const material = new THREE.MeshStandardMaterial({

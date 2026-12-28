@@ -61,3 +61,26 @@ export const FALLBACK_POSITIONS: Record<string, [number, number, number]> = {
   Bot_15: [-6.35, 0.9, 0.5],
   Bot_16: [-6.35, 2.7, 0.5],
 };
+
+export const ZONE_POSITIONS: Record<string, { base: [number, number]; direction: [number, number]; spacing: number }> = {
+  Center: { base: [0, 0], direction: [0, 0], spacing: 0 },
+  North: { base: [-5.2, 4.35], direction: [2.6, 0], spacing: 2.6 },
+  East: { base: [6.35, 4.05], direction: [0, -1.8], spacing: 1.8 },
+  South: { base: [5.2, -4.35], direction: [-2.6, 0], spacing: 2.6 },
+  West: { base: [-6.35, -4.05], direction: [0, 1.8], spacing: 1.8 },
+};
+
+export function generateDynamicPosition(zone: string, indexInZone: number): [number, number, number] {
+  const zoneConfig = ZONE_POSITIONS[zone];
+  if (!zoneConfig || zone === 'Center') {
+    return [0, 0, 0.5];
+  }
+
+  const [baseX, baseY] = zoneConfig.base;
+  const [dirX, dirY] = zoneConfig.direction;
+
+  const x = baseX + dirX * indexInZone;
+  const y = baseY + dirY * indexInZone;
+
+  return [x, y, 0.5];
+}

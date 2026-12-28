@@ -1,25 +1,28 @@
 import type { FleetData, BotAgent } from '@/types';
 
-const DEFAULT_FLEET_URL = '/data/fleet.example.json';
-const API_BASE = '/api';
+const FLEET_API_URL = '/api/fleet';
+const FLEET_STREAM_URL = '/api/fleet/stream';
+const FALLBACK_FLEET_URL = '/data/fleet.example.json';
 
-export async function fetchFleetData(url?: string): Promise<FleetData> {
-  const fleetUrl = url || import.meta.env.VITE_FLEET_DATA_URL || DEFAULT_FLEET_URL;
-
+export async function fetchFleetData(): Promise<FleetData> {
   try {
-    const response = await fetch(fleetUrl);
+    const response = await fetch(FLEET_API_URL);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     return await response.json();
   } catch (error) {
-    console.warn(`Fleet data fetch failed from ${fleetUrl}, using fallback`);
-    const fallbackResponse = await fetch(DEFAULT_FLEET_URL);
-    return await fallbackResponse.json();
+    console.warn('Fleet API unavailable, using static fallback');
+    try {
+      const fallbackResponse = await fetch(FALLBACK_FLEET_URL);
+      return await fallbackResponse.json();
+    } catch {
+      return { timestamp: new Date().toISOString(), agents: [] };
+    }
   }
 }
 
 export async function dispatchTask(agentId: string, task: string): Promise<BotAgent | null> {
   try {
-    const response = await fetch(`${API_BASE}/dispatch`, {
+    const response = await fetch(`${FLEET_API_URL}/dispatch`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ agentId, task }),
@@ -39,7 +42,7 @@ export async function dispatchTask(agentId: string, task: string): Promise<BotAg
 
 export function createEventSource(onMessage: (data: FleetData) => void): EventSource | null {
   try {
-    const eventSource = new EventSource(`${API_BASE}/events`);
+    const eventSource = new EventSource(FLEET_STREAM_URL);
 
     eventSource.onmessage = (event) => {
       try {
@@ -51,12 +54,19 @@ export function createEventSource(onMessage: (data: FleetData) => void): EventSo
     };
 
     eventSource.onerror = () => {
-      console.warn('SSE connection failed, falling back to polling');
-      eventSource.close();
+      console.warn('SSE connection error, will retry...');
     };
 
     return eventSource;
   } catch {
     return null;
   }
+}
+
+export function getModelUrl(): string {
+  return '/api/model/current.glb';
+}
+
+export function getFallbackModelUrl(): string {
+  return '/models/hq-base.glb';
 }

@@ -1,6 +1,6 @@
 import { Object3D, Vector3 } from 'three';
-import type { SceneNode, StationPosition } from '@/types';
-import { FALLBACK_POSITIONS } from '@/types';
+import type { SceneNode, StationPosition, BotAgent } from '@/types';
+import { FALLBACK_POSITIONS, generateDynamicPosition } from '@/types';
 
 export function parseSceneNodes(scene: Object3D): SceneNode[] {
   const nodes: SceneNode[] = [];
@@ -36,29 +36,49 @@ export function parseSceneNodes(scene: Object3D): SceneNode[] {
   return nodes;
 }
 
-export function findStationPositions(scene: Object3D): Map<string, StationPosition> {
+export function findStationPositions(scene: Object3D, agents?: BotAgent[]): Map<string, StationPosition> {
   const positions = new Map<string, StationPosition>();
-  const stationIds = ['CEO_Center', ...Array.from({ length: 16 }, (_, i) => `Bot_${String(i + 1).padStart(2, '0')}`)];
 
-  stationIds.forEach((id) => {
-    const fallback = FALLBACK_POSITIONS[id] || [0, 0, 0.5];
-    positions.set(id, {
-      id,
-      position: new Vector3(...fallback),
-      found: false,
-    });
-  });
-
+  const glbNodes = new Map<string, Vector3>();
   scene.traverse((object) => {
-    const name = object.name;
-    if (stationIds.includes(name)) {
+    if (object.name.startsWith('Bot_') || object.name === 'CEO_Center') {
       const worldPos = new Vector3();
       object.getWorldPosition(worldPos);
       worldPos.z += 1.5;
-      positions.set(name, {
-        id: name,
-        position: worldPos,
+      glbNodes.set(object.name, worldPos);
+    }
+  });
+
+  const agentIds = agents
+    ? agents.map((a) => a.id)
+    : ['CEO_Center', ...Array.from({ length: 16 }, (_, i) => `Bot_${String(i + 1).padStart(2, '0')}`)];
+
+  const zoneIndices: Record<string, number> = {};
+
+  agentIds.forEach((id) => {
+    if (glbNodes.has(id)) {
+      positions.set(id, {
+        id,
+        position: glbNodes.get(id)!,
         found: true,
+      });
+    } else if (FALLBACK_POSITIONS[id]) {
+      positions.set(id, {
+        id,
+        position: new Vector3(...FALLBACK_POSITIONS[id]),
+        found: false,
+      });
+    } else {
+      const agent = agents?.find((a) => a.id === id);
+      const zone = agent?.zone || 'Center';
+      const index = zoneIndices[zone] || 0;
+      zoneIndices[zone] = index + 1;
+
+      const pos = generateDynamicPosition(zone, index);
+      positions.set(id, {
+        id,
+        position: new Vector3(...pos),
+        found: false,
       });
     }
   });
