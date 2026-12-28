@@ -51,8 +51,12 @@ html, body {
   pointer-events: none;
 }
 
-#ui > * {
+#ui > *:not(.hidden) {
   pointer-events: auto;
+}
+
+#ui > .inspector-panel.hidden {
+  pointer-events: none;
 }
 
 .top-bar {
@@ -263,6 +267,7 @@ html, body {
   margin-bottom: 4px;
   border-radius: 6px;
   cursor: pointer;
+  user-select: none;
   transition: background 0.2s ease;
 }
 

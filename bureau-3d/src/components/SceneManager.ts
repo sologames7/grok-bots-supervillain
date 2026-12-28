@@ -35,6 +35,8 @@ export class SceneManager {
   private draggedMii: MiiAvatar | null = null;
   private dragStartPos: THREE.Vector2 = new THREE.Vector2();
   private dragThreshold: number = 5;
+  private clickDelayId: number = 0;
+  private pendingClickId: string | null = null;
 
   constructor(container: HTMLElement) {
     this.container = container;
@@ -207,9 +209,7 @@ export class SceneManager {
         this.controls.enabled = true;
       } else {
         const agentId = this.draggedMii.userData.agentId;
-        if (this.onNodeClick) {
-          this.onNodeClick(agentId);
-        }
+        this.scheduleNodeClick(agentId);
       }
     }
 
@@ -217,7 +217,29 @@ export class SceneManager {
     this.draggedMii = null;
   };
 
+  private clearPendingClick(): void {
+    if (this.clickDelayId) {
+      window.clearTimeout(this.clickDelayId);
+      this.clickDelayId = 0;
+    }
+    this.pendingClickId = null;
+  }
+
+  private scheduleNodeClick(agentId: string): void {
+    this.clearPendingClick();
+    this.pendingClickId = agentId;
+    this.clickDelayId = window.setTimeout(() => {
+      this.clickDelayId = 0;
+      const id = this.pendingClickId;
+      this.pendingClickId = null;
+      if (id && this.onNodeClick) {
+        this.onNodeClick(id);
+      }
+    }, 280);
+  }
+
   private handleDoubleClick = (event: MouseEvent): void => {
+    this.clearPendingClick();
     const rect = this.renderer.domElement.getBoundingClientRect();
     this.mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
     this.mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
@@ -433,6 +455,7 @@ export class SceneManager {
   dispose(): void {
     cancelAnimationFrame(this.animationId);
     this.cancelCameraAnimation();
+    this.clearPendingClick();
     window.removeEventListener('resize', this.handleResize);
     this.renderer.domElement.removeEventListener('pointerdown', this.handlePointerDown);
     this.renderer.domElement.removeEventListener('pointermove', this.handlePointerMove);
