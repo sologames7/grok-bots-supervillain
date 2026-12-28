@@ -221,11 +221,30 @@ function serveStaticFile(res: http.ServerResponse, filepath: string): void {
 
   const stat = fs.statSync(filepath);
   const mimeType = getMimeType(filepath);
+  const ext = path.extname(filepath).toLowerCase();
+  const isHashedAsset = filepath.includes('/assets/') && /\.[a-f0-9]{8}\./i.test(path.basename(filepath));
+
+  let cacheHeaders: Record<string, string>;
+  if (ext === '.html' || (!isHashedAsset && !mimeType.startsWith('model/'))) {
+    cacheHeaders = {
+      'Cache-Control': 'no-store, no-cache, must-revalidate',
+      Pragma: 'no-cache',
+      Expires: '0',
+    };
+  } else if (isHashedAsset) {
+    cacheHeaders = {
+      'Cache-Control': 'public, max-age=31536000, immutable',
+    };
+  } else {
+    cacheHeaders = {
+      'Cache-Control': 'no-cache',
+    };
+  }
 
   res.writeHead(200, {
     'Content-Type': mimeType,
     'Content-Length': stat.size,
-    'Cache-Control': mimeType.startsWith('model/') ? 'no-cache' : 'public, max-age=31536000',
+    ...cacheHeaders,
   });
 
   fs.createReadStream(filepath).pipe(res);
@@ -267,7 +286,7 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || '/', `http://localhost:${PORT}`);
 
   if (url.pathname === '/api/fleet' && req.method === 'GET') {
-    res.writeHead(200, { ...corsHeaders, 'Content-Type': 'application/json' });
+    res.writeHead(200, { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     res.end(JSON.stringify(fleetData));
     return;
   }

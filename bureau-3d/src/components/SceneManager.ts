@@ -55,7 +55,7 @@ export class SceneManager {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.82;
+    this.renderer.toneMappingExposure = 0.95;
     container.appendChild(this.renderer.domElement);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
@@ -96,12 +96,12 @@ export class SceneManager {
   }
 
   private setupLighting(): void {
-    const hemiLight = new THREE.HemisphereLight(0xf5f0e8, 0x2a2d38, 0.45);
+    const hemiLight = new THREE.HemisphereLight(0xf6f2ea, 0x3a3d4a, 0.65);
     hemiLight.position.set(0, 20, 0);
     this.scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfff4e4, 0.95);
-    keyLight.position.set(-8, 12, -6);
+    const keyLight = new THREE.DirectionalLight(0xfff4e4, 1.15);
+    keyLight.position.set(10, 18, 12);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.width = 2048;
     keyLight.shadow.mapSize.height = 2048;
@@ -115,8 +115,8 @@ export class SceneManager {
     keyLight.shadow.normalBias = 0.02;
     this.scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight(0xc8dcff, 0.3);
-    fillLight.position.set(10, 8, 8);
+    const fillLight = new THREE.DirectionalLight(0xc8dcff, 0.4);
+    fillLight.position.set(-10, 10, -8);
     this.scene.add(fillLight);
   }
 
@@ -242,12 +242,18 @@ export class SceneManager {
           }
 
           this.loadedModel = gltf.scene;
+          const embeddedLights: THREE.Object3D[] = [];
           this.loadedModel.traverse((child) => {
-            if (child instanceof THREE.Mesh) {
+            if (child instanceof THREE.Light) {
+              child.intensity = 0;
+              child.visible = false;
+              embeddedLights.push(child);
+            } else if (child instanceof THREE.Mesh) {
               child.castShadow = true;
               child.receiveShadow = true;
             }
           });
+          embeddedLights.forEach((light) => light.parent?.remove(light));
 
           this.scene.add(this.loadedModel);
           this.sceneNodes = parseSceneNodes(this.loadedModel);
