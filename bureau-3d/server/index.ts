@@ -9,7 +9,7 @@ const { Pool } = pg;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3001;
 const FLEET_SYNC_TOKEN = process.env.FLEET_SYNC_TOKEN || '';
-const DATABASE_URL = process.env.DATABASE_URL || '';
+const DATABASE_URL = process.env.NEON_DATABASE_URL || '';
 const MAX_MODEL_SIZE = 25 * 1024 * 1024;
 const DB_POLL_INTERVAL = 3000;
 
