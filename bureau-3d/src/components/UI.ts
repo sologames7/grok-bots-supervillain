@@ -166,7 +166,8 @@ export function createVisibilityPanel(
 
 export function createFleetList(
   container: HTMLElement,
-  onSelect: (id: string) => void
+  onSelect: (id: string) => void,
+  onFocus: (id: string) => void
 ): {
   update: (agents: BotAgent[], selectedId: string | null) => void;
 } {
@@ -199,6 +200,7 @@ export function createFleetList(
             <span class="agent-zone"></span>
           `;
           item.addEventListener('click', () => onSelect(agent.id));
+          item.addEventListener('dblclick', () => onFocus(agent.id));
           list.appendChild(item);
           itemElements.set(agent.id, item);
         }
@@ -231,7 +233,8 @@ const EXPRESSIONS: Expression[] = ['happy', 'focused', 'chill', 'alert'];
 export function createInspectorPanel(
   container: HTMLElement,
   onDispatch: (agentId: string, task: string) => void,
-  onUpdateAgent: (agentId: string, updates: Partial<Pick<BotAgent, 'bio' | 'mii'>>) => void
+  onUpdateAgent: (agentId: string, updates: Partial<Pick<BotAgent, 'bio' | 'mii'>>) => void,
+  onFocus: (agentId: string) => void
 ): {
   show: (agent: BotAgent) => void;
   hide: () => void;
@@ -245,6 +248,7 @@ export function createInspectorPanel(
         <button class="tab-btn active" data-tab="fiche">Fiche de vie</button>
         <button class="tab-btn" data-tab="mii">Éditeur Mii</button>
       </div>
+      <button class="focus-btn">Focus</button>
       <button class="close-btn">×</button>
     </div>
     <div class="inspector-content">
@@ -254,12 +258,19 @@ export function createInspectorPanel(
   `;
 
   const closeBtn = panel.querySelector('.close-btn') as HTMLElement;
+  const focusBtn = panel.querySelector('.focus-btn') as HTMLElement;
   const title = panel.querySelector('.inspector-title') as HTMLElement;
   const ficheTab = panel.querySelector('.fiche-tab') as HTMLElement;
   const miiTab = panel.querySelector('.mii-tab') as HTMLElement;
   const tabBtns = panel.querySelectorAll('.tab-btn');
+  let focusedAgentId: string | null = null;
 
   closeBtn.addEventListener('click', () => panel.classList.add('hidden'));
+  focusBtn.addEventListener('click', () => {
+    if (focusedAgentId) {
+      onFocus(focusedAgentId);
+    }
+  });
 
   tabBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -447,12 +458,14 @@ export function createInspectorPanel(
 
   return {
     show(agent: BotAgent) {
+      focusedAgentId = agent.id;
       title.textContent = agent.label;
       renderFiche(agent);
       renderMiiEditor(agent);
       panel.classList.remove('hidden');
     },
     hide() {
+      focusedAgentId = null;
       panel.classList.add('hidden');
     },
   };

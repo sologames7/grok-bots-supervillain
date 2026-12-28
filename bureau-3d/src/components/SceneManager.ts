@@ -26,8 +26,10 @@ export class SceneManager {
   private floorPlane: THREE.Plane;
 
   private onNodeClick: ((id: string) => void) | null = null;
+  private onNodeDoubleClick: ((id: string) => void) | null = null;
   private onAgentMove: ((id: string, position: [number, number, number]) => void) | null = null;
   private animationId: number = 0;
+  private cameraAnimId: number = 0;
 
   private isDragging: boolean = false;
   private draggedMii: MiiAvatar | null = null;
@@ -64,7 +66,9 @@ export class SceneManager {
     this.controls.minDistance = 2;
     this.controls.maxDistance = 50;
     this.controls.maxPolarAngle = Math.PI / 2.1;
+    this.controls.screenSpacePanning = false;
     this.controls.target.set(0, 0.5, 0);
+    this.controls.addEventListener('start', this.cancelCameraAnimation);
 
     this.loader = new GLTFLoader();
     this.raycaster = new THREE.Raycaster();
@@ -125,6 +129,7 @@ export class SceneManager {
     this.renderer.domElement.addEventListener('pointerdown', this.handlePointerDown);
     this.renderer.domElement.addEventListener('pointermove', this.handlePointerMove);
     this.renderer.domElement.addEventListener('pointerup', this.handlePointerUp);
+    this.renderer.domElement.addEventListener('dblclick', this.handleDoubleClick);
   }
 
   private handleResize = (): void => {
@@ -210,6 +215,26 @@ export class SceneManager {
 
     this.isDragging = false;
     this.draggedMii = null;
+  };
+
+  private handleDoubleClick = (event: MouseEvent): void => {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    this.mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    this.mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+    this.raycaster.setFromCamera(this.mouse, this.camera);
+    const miiArray = Array.from(this.miis.values());
+    const intersects = this.raycaster.intersectObjects(miiArray, true);
+
+    if (intersects.length > 0) {
+      let obj: THREE.Object3D | null = intersects[0].object;
+      while (obj && !(obj instanceof MiiAvatar)) {
+        obj = obj.parent;
+      }
+      if (obj instanceof MiiAvatar && this.onNodeDoubleClick) {
+        this.onNodeDoubleClick(obj.userData.agentId);
+      }
+    }
   };
 
   private updateMouse(event: PointerEvent): void {
@@ -355,7 +380,16 @@ export class SceneManager {
     this.animateCameraTo(newPos, newTarget);
   }
 
+  private cancelCameraAnimation = (): void => {
+    if (this.cameraAnimId) {
+      cancelAnimationFrame(this.cameraAnimId);
+      this.cameraAnimId = 0;
+    }
+  };
+
   private animateCameraTo(position: THREE.Vector3, target: THREE.Vector3): void {
+    this.cancelCameraAnimation();
+
     const startPos = this.camera.position.clone();
     const startTarget = this.controls.target.clone();
     const duration = 1000;
@@ -371,15 +405,21 @@ export class SceneManager {
       this.controls.update();
 
       if (t < 1) {
-        requestAnimationFrame(animate);
+        this.cameraAnimId = requestAnimationFrame(animate);
+      } else {
+        this.cameraAnimId = 0;
       }
     };
 
-    animate();
+    this.cameraAnimId = requestAnimationFrame(animate);
   }
 
   setClickHandler(handler: (id: string) => void): void {
     this.onNodeClick = handler;
+  }
+
+  setDoubleClickHandler(handler: (id: string) => void): void {
+    this.onNodeDoubleClick = handler;
   }
 
   setMoveHandler(handler: (id: string, position: [number, number, number]) => void): void {
@@ -392,10 +432,13 @@ export class SceneManager {
 
   dispose(): void {
     cancelAnimationFrame(this.animationId);
+    this.cancelCameraAnimation();
     window.removeEventListener('resize', this.handleResize);
     this.renderer.domElement.removeEventListener('pointerdown', this.handlePointerDown);
     this.renderer.domElement.removeEventListener('pointermove', this.handlePointerMove);
     this.renderer.domElement.removeEventListener('pointerup', this.handlePointerUp);
+    this.renderer.domElement.removeEventListener('dblclick', this.handleDoubleClick);
+    this.controls.removeEventListener('start', this.cancelCameraAnimation);
 
     this.controls.dispose();
     this.renderer.dispose();

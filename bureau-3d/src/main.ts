@@ -71,11 +71,18 @@ async function main(): Promise<void> {
     }
   );
 
-  const fleetList = createFleetList(rightPanel, (id: string) => {
-    fleet.selectAgent(id);
-    scene.focusOnStation(id);
-    updateUI();
-  });
+  const fleetList = createFleetList(
+    rightPanel,
+    (id: string) => {
+      fleet.selectAgent(id);
+      updateUI();
+    },
+    (id: string) => {
+      fleet.selectAgent(id);
+      scene.focusOnStation(id);
+      updateUI();
+    }
+  );
 
   const inspector = createInspectorPanel(
     uiContainer,
@@ -93,10 +100,18 @@ async function main(): Promise<void> {
           scene.updateMiis(fleet.agents);
         }
       }
+    },
+    (agentId: string) => {
+      scene.focusOnStation(agentId);
     }
   );
 
   scene.setClickHandler((id: string) => {
+    fleet.selectAgent(id);
+    updateUI();
+  });
+
+  scene.setDoubleClickHandler((id: string) => {
     fleet.selectAgent(id);
     scene.focusOnStation(id);
     updateUI();
