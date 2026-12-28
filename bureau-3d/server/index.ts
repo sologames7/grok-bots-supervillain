@@ -32,28 +32,49 @@ const EXAMPLE_FLEET_PATH = path.join(__dirname, '..', 'public', 'data', 'fleet.e
 const DEFAULT_MODEL_PATH = path.join(__dirname, '..', 'public', 'models', 'hq-base.glb');
 const DIST_DIR = path.join(__dirname, '..', 'dist');
 
-function ensureDataDir(): void {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
+const IS_PRODUCTION = process.env.NODE_ENV === 'production';
+
+let runtimeModelBuffer: Buffer | null = null;
+
+function ensureDataDir(): boolean {
+  if (IS_PRODUCTION) return false;
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+    return true;
+  } catch {
+    return false;
   }
 }
 
 function loadFleetData(): FleetData {
-  try {
-    if (fs.existsSync(LIVE_FLEET_PATH)) {
-      const data = fs.readFileSync(LIVE_FLEET_PATH, 'utf-8');
-      return JSON.parse(data);
+  if (!IS_PRODUCTION) {
+    try {
+      if (fs.existsSync(LIVE_FLEET_PATH)) {
+        const data = fs.readFileSync(LIVE_FLEET_PATH, 'utf-8');
+        return JSON.parse(data);
+      }
+    } catch (error) {
+      console.warn('Could not load live fleet data, using example');
     }
-  } catch (error) {
-    console.warn('Could not load live fleet data, using example');
   }
-  const data = fs.readFileSync(EXAMPLE_FLEET_PATH, 'utf-8');
-  return JSON.parse(data);
+  try {
+    const data = fs.readFileSync(EXAMPLE_FLEET_PATH, 'utf-8');
+    return JSON.parse(data);
+  } catch {
+    return { timestamp: new Date().toISOString(), agents: [] };
+  }
 }
 
 function saveFleetData(data: FleetData): void {
-  ensureDataDir();
-  fs.writeFileSync(LIVE_FLEET_PATH, JSON.stringify(data, null, 2));
+  if (!IS_PRODUCTION && ensureDataDir()) {
+    try {
+      fs.writeFileSync(LIVE_FLEET_PATH, JSON.stringify(data, null, 2));
+    } catch (error) {
+      console.warn('Could not persist fleet data to disk');
+    }
+  }
 }
 
 let fleetData = loadFleetData();
@@ -247,8 +268,23 @@ const server = http.createServer(async (req, res) => {
 
   // API: GET /api/model/current.glb - serve runtime model or default
   if (url.pathname === '/api/model/current.glb' && req.method === 'GET') {
-    const modelPath = fs.existsSync(LIVE_MODEL_PATH) ? LIVE_MODEL_PATH : DEFAULT_MODEL_PATH;
-    serveStaticFile(res, modelPath);
+    if (runtimeModelBuffer) {
+      res.writeHead(200, {
+        ...corsHeaders,
+        'Content-Type': 'model/gltf-binary',
+        'Content-Length': runtimeModelBuffer.length,
+        'Cache-Control': 'no-cache',
+      });
+      res.end(runtimeModelBuffer);
+      return;
+    }
+
+    if (!IS_PRODUCTION && fs.existsSync(LIVE_MODEL_PATH)) {
+      serveStaticFile(res, LIVE_MODEL_PATH);
+      return;
+    }
+
+    serveStaticFile(res, DEFAULT_MODEL_PATH);
     return;
   }
 
@@ -262,8 +298,15 @@ const server = http.createServer(async (req, res) => {
 
     try {
       const body = await collectBody(req, MAX_MODEL_SIZE);
-      ensureDataDir();
-      fs.writeFileSync(LIVE_MODEL_PATH, body);
+      runtimeModelBuffer = body;
+
+      if (!IS_PRODUCTION && ensureDataDir()) {
+        try {
+          fs.writeFileSync(LIVE_MODEL_PATH, body);
+        } catch {
+          console.warn('Could not persist model to disk');
+        }
+      }
 
       res.writeHead(200, { ...corsHeaders, 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ success: true, size: body.length }));
