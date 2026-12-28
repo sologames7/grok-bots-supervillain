@@ -54,7 +54,17 @@ Copy `.env.example` to `.env` and configure:
 VITE_FLEET_DATA_URL=       # Custom fleet data endpoint
 VITE_POLL_INTERVAL_MS=5000 # Polling interval when SSE unavailable
 PORT=3001                  # Sync server port
+FLEET_DB_URL=              # Optional Neon Postgres URL
+FLEET_SYNC_TOKEN=          # Server-only Bearer token for write routes
 ```
+
+## Write authentication
+
+`POST /api/fleet`, `POST /api/fleet/dispatch`, `POST /api/model`, and `PATCH /api/fleet/agent/:id` require `Authorization: Bearer $FLEET_SYNC_TOKEN`.
+
+The browser never receives `FLEET_SYNC_TOKEN`. In the private published app, drag-and-drop, the Mii editor, and bio edits call `PATCH /api/fleet/agent/:id` without that token. The server accepts those requests only when the host has already signed in the viewer and attached a verified identity header. Scripts and CI keep using the Bearer token.
+
+`PATCH` accepts only `bio` (string, max 500), `position` (three finite numbers within bounds), `mii` (known enums and `#RRGGBB` colors), and `status` (`active` | `idle` | `blocked` | `offline`). Unknown ids return 404. Invalid bodies return 400. Missing auth returns 401.
 
 ## Testing Custom GLB Files
 

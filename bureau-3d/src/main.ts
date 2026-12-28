@@ -108,6 +108,10 @@ async function main(): Promise<void> {
     },
     (agentId: string) => {
       scene.focusOnStation(agentId);
+    },
+    () => {
+      fleet.selectAgent(null);
+      updateUI();
     }
   );
 

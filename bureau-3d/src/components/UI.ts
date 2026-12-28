@@ -191,11 +191,13 @@ export function createVisibilityPanel(
     updatedNodes.forEach((node) => {
       const item = document.createElement('label');
       item.className = 'visibility-item';
-      item.innerHTML = `
-        <input type="checkbox" ${node.visible ? 'checked' : ''}>
-        <span class="node-name">${node.name}</span>
-      `;
-      const checkbox = item.querySelector('input') as HTMLInputElement;
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.checked = node.visible;
+      const name = document.createElement('span');
+      name.className = 'node-name';
+      name.textContent = node.name;
+      item.append(checkbox, name);
       checkbox.addEventListener('change', () => onToggle(node.name, checkbox.checked));
       content.appendChild(item);
     });
@@ -248,7 +250,7 @@ export function createFleetList(
           itemElements.set(agent.id, item);
         }
 
-        item.className = `fleet-item status-${agent.status} ${agent.id === selectedId ? 'selected' : ''}`;
+        item.className = `fleet-item status-${safeStatus(agent.status)} ${agent.id === selectedId ? 'selected' : ''}`;
         const labelEl = item.querySelector('.agent-label') as HTMLElement;
         const zoneEl = item.querySelector('.agent-zone') as HTMLElement;
         labelEl.textContent = agent.label;
@@ -266,6 +268,34 @@ export function createFleetList(
   };
 }
 
+const BOT_STATUSES = new Set(['active', 'idle', 'blocked', 'offline']);
+const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+
+function safeStatus(status: string): string {
+  return BOT_STATUSES.has(status) ? status : 'offline';
+}
+
+function safeHex(color: string | undefined, fallback: string): string {
+  return color && HEX_COLOR.test(color) ? color : fallback;
+}
+
+function appendFicheRow(parent: HTMLElement, label: string, value: HTMLElement): void {
+  const row = document.createElement('div');
+  row.className = 'fiche-row';
+  const labelEl = document.createElement('span');
+  labelEl.className = 'fiche-label';
+  labelEl.textContent = label;
+  row.append(labelEl, value);
+  parent.appendChild(row);
+}
+
+function ficheValue(text: string, extraClass = ''): HTMLSpanElement {
+  const value = document.createElement('span');
+  value.className = extraClass ? `fiche-value ${extraClass}` : 'fiche-value';
+  value.textContent = text;
+  return value;
+}
+
 const SKIN_COLORS = ['#f5d0c5', '#e8beac', '#d4a574', '#c68642', '#8d5524', '#5c3317'];
 const HAIR_COLORS = ['#1a1a1a', '#2c1810', '#654321', '#8b4513', '#d4a574', '#ff6b35', '#e8e8e8'];
 const SHIRT_COLORS = ['#4a90d9', '#14b8a6', '#f97316', '#8b5cf6', '#22c55e', '#ef4444', '#1e3a5f', '#6366f1'];
@@ -277,7 +307,8 @@ export function createInspectorPanel(
   container: HTMLElement,
   onDispatch: (agentId: string, task: string) => void,
   onUpdateAgent: (agentId: string, updates: Partial<Pick<BotAgent, 'bio' | 'mii'>>) => void,
-  onFocus: (agentId: string) => void
+  onFocus: (agentId: string) => void,
+  onClose?: () => void
 ): {
   show: (agent: BotAgent) => void;
   hide: () => void;
@@ -308,7 +339,10 @@ export function createInspectorPanel(
   const tabBtns = panel.querySelectorAll('.tab-btn');
   let focusedAgentId: string | null = null;
 
-  closeBtn.addEventListener('click', () => panel.classList.add('hidden'));
+  closeBtn.addEventListener('click', () => {
+    panel.classList.add('hidden');
+    onClose?.();
+  });
   focusBtn.addEventListener('click', () => {
     if (focusedAgentId) {
       onFocus(focusedAgentId);
@@ -328,185 +362,155 @@ export function createInspectorPanel(
   container.appendChild(panel);
 
   function renderFiche(agent: BotAgent): void {
-    const quotaPercent = (agent.tokenQuota.used / agent.tokenQuota.limit) * 100;
+    const used = Number.isFinite(agent.tokenQuota?.used) ? agent.tokenQuota.used : 0;
+    const limit = Number.isFinite(agent.tokenQuota?.limit) && agent.tokenQuota.limit > 0 ? agent.tokenQuota.limit : 1;
+    const quotaPercent = Math.max(0, Math.min(100, (used / limit) * 100));
+    const status = safeStatus(agent.status);
 
-    ficheTab.innerHTML = `
-      <div class="fiche-row">
-        <span class="fiche-label">Status</span>
-        <span class="fiche-value status-badge status-${agent.status}">${agent.status}</span>
-      </div>
-      <div class="fiche-row">
-        <span class="fiche-label">Zone</span>
-        <span class="fiche-value">${agent.zone}</span>
-      </div>
-      <div class="fiche-row">
-        <span class="fiche-label">Origin</span>
-        <span class="fiche-value">${agent.origin}</span>
-      </div>
-      <div class="fiche-row">
-        <span class="fiche-label">Bio</span>
-        <input type="text" class="fiche-input bio-input" value="${agent.bio || ''}" placeholder="Role description...">
-      </div>
-      <div class="fiche-row">
-        <span class="fiche-label">Activity</span>
-        <span class="fiche-value">${agent.activity}</span>
-      </div>
-      <div class="fiche-row">
-        <span class="fiche-label">Current Task</span>
-        <span class="fiche-value">${agent.currentTask || 'None'}</span>
-      </div>
-      <div class="fiche-row">
-        <span class="fiche-label">Last Thought</span>
-        <span class="fiche-value thought">${agent.lastThought || 'None'}</span>
-      </div>
-      ${
-        agent.usageShare !== undefined
-          ? `
-      <div class="fiche-row">
-        <span class="fiche-label">Usage semaine</span>
-        <span class="fiche-value">${agent.usageShare}% de l'usage semaine</span>
-      </div>
-      `
-          : ''
-      }
-      <div class="fiche-row">
-        <span class="fiche-label">Token Quota</span>
-        <div class="token-bar">
-          <div class="token-fill" style="width: ${quotaPercent}%"></div>
-          <span class="token-text">${agent.tokenQuota.used.toLocaleString()} / ${agent.tokenQuota.limit.toLocaleString()}</span>
-        </div>
-      </div>
-      ${
-        agent.status === 'idle'
-          ? `
-        <div class="dispatch-section">
-          <input type="text" class="dispatch-input" placeholder="Enter task to dispatch...">
-          <button class="dispatch-btn">Dispatch</button>
-        </div>
-      `
-          : ''
-      }
-    `;
+    ficheTab.replaceChildren();
 
-    const bioInput = ficheTab.querySelector('.bio-input') as HTMLInputElement;
-    bioInput?.addEventListener('change', () => {
+    appendFicheRow(ficheTab, 'Status', ficheValue(status, `status-badge status-${status}`));
+    appendFicheRow(ficheTab, 'Zone', ficheValue(agent.zone ?? ''));
+    appendFicheRow(ficheTab, 'Origin', ficheValue(agent.origin ?? ''));
+
+    const bioInput = document.createElement('input');
+    bioInput.type = 'text';
+    bioInput.className = 'fiche-input bio-input';
+    bioInput.value = agent.bio || '';
+    bioInput.placeholder = 'Role description...';
+    bioInput.maxLength = 500;
+    appendFicheRow(ficheTab, 'Bio', bioInput);
+    bioInput.addEventListener('change', () => {
       onUpdateAgent(agent.id, { bio: bioInput.value });
     });
 
-    if (agent.status === 'idle') {
-      const input = ficheTab.querySelector('.dispatch-input') as HTMLInputElement;
-      const btn = ficheTab.querySelector('.dispatch-btn') as HTMLButtonElement;
+    appendFicheRow(ficheTab, 'Activity', ficheValue(agent.activity ?? ''));
+    appendFicheRow(ficheTab, 'Current Task', ficheValue(agent.currentTask || 'None'));
+    appendFicheRow(ficheTab, 'Last Thought', ficheValue(agent.lastThought || 'None', 'thought'));
 
-      btn?.addEventListener('click', () => {
+    if (agent.usageShare !== undefined && Number.isFinite(agent.usageShare)) {
+      appendFicheRow(ficheTab, 'Usage semaine', ficheValue(`${agent.usageShare}% de l'usage semaine`));
+    }
+
+    const tokenBar = document.createElement('div');
+    tokenBar.className = 'token-bar';
+    const tokenFill = document.createElement('div');
+    tokenFill.className = 'token-fill';
+    tokenFill.style.width = `${quotaPercent}%`;
+    const tokenText = document.createElement('span');
+    tokenText.className = 'token-text';
+    tokenText.textContent = `${used.toLocaleString()} / ${limit.toLocaleString()}`;
+    tokenBar.append(tokenFill, tokenText);
+    appendFicheRow(ficheTab, 'Token Quota', tokenBar);
+
+    if (status === 'idle') {
+      const dispatch = document.createElement('div');
+      dispatch.className = 'dispatch-section';
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'dispatch-input';
+      input.placeholder = 'Enter task to dispatch...';
+      const btn = document.createElement('button');
+      btn.className = 'dispatch-btn';
+      btn.textContent = 'Dispatch';
+      dispatch.append(input, btn);
+      ficheTab.appendChild(dispatch);
+
+      const submit = () => {
         if (input.value.trim()) {
           onDispatch(agent.id, input.value.trim());
           input.value = '';
         }
-      });
-
-      input?.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' && input.value.trim()) {
-          onDispatch(agent.id, input.value.trim());
-          input.value = '';
-        }
+      };
+      btn.addEventListener('click', submit);
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') submit();
       });
     }
   }
 
   function renderMiiEditor(agent: BotAgent): void {
-    const mii = agent.mii || { ...DEFAULT_MII, shirtColor: ZONE_COLORS[agent.zone] || DEFAULT_MII.shirtColor };
+    const fallbackShirt = safeHex(ZONE_COLORS[agent.zone], DEFAULT_MII.shirtColor);
+    const mii: MiiAppearance = {
+      skinColor: safeHex(agent.mii?.skinColor, DEFAULT_MII.skinColor),
+      shirtColor: safeHex(agent.mii?.shirtColor, fallbackShirt),
+      hairStyle: HAIR_STYLES.includes(agent.mii?.hairStyle as HairStyle) ? (agent.mii!.hairStyle as HairStyle) : DEFAULT_MII.hairStyle,
+      hairColor: safeHex(agent.mii?.hairColor, DEFAULT_MII.hairColor),
+      accessory: ACCESSORIES.includes(agent.mii?.accessory as Accessory) ? (agent.mii!.accessory as Accessory) : DEFAULT_MII.accessory,
+      expression: EXPRESSIONS.includes(agent.mii?.expression as Expression) ? (agent.mii!.expression as Expression) : DEFAULT_MII.expression,
+    };
 
-    miiTab.innerHTML = `
-      <div class="mii-section">
-        <div class="mii-label">Skin Tone</div>
-        <div class="color-swatches skin-swatches">
-          ${SKIN_COLORS.map((c) => `<button class="swatch ${c === mii.skinColor ? 'active' : ''}" style="background:${c}" data-color="${c}"></button>`).join('')}
-        </div>
-      </div>
-      <div class="mii-section">
-        <div class="mii-label">Shirt Color</div>
-        <div class="color-swatches shirt-swatches">
-          ${SHIRT_COLORS.map((c) => `<button class="swatch ${c === mii.shirtColor ? 'active' : ''}" style="background:${c}" data-color="${c}"></button>`).join('')}
-        </div>
-      </div>
-      <div class="mii-section">
-        <div class="mii-label">Hair Style</div>
-        <div class="style-buttons hair-buttons">
-          ${HAIR_STYLES.map((s) => `<button class="style-btn ${s === mii.hairStyle ? 'active' : ''}" data-style="${s}">${s}</button>`).join('')}
-        </div>
-      </div>
-      <div class="mii-section">
-        <div class="mii-label">Hair Color</div>
-        <div class="color-swatches hair-swatches">
-          ${HAIR_COLORS.map((c) => `<button class="swatch ${c === mii.hairColor ? 'active' : ''}" style="background:${c}" data-color="${c}"></button>`).join('')}
-        </div>
-      </div>
-      <div class="mii-section">
-        <div class="mii-label">Accessory</div>
-        <div class="style-buttons accessory-buttons">
-          ${ACCESSORIES.map((a) => `<button class="style-btn ${a === mii.accessory ? 'active' : ''}" data-accessory="${a}">${a}</button>`).join('')}
-        </div>
-      </div>
-      <div class="mii-section">
-        <div class="mii-label">Expression</div>
-        <div class="style-buttons expression-buttons">
-          ${EXPRESSIONS.map((e) => `<button class="style-btn ${e === mii.expression ? 'active' : ''}" data-expression="${e}">${e}</button>`).join('')}
-        </div>
-      </div>
-    `;
+    miiTab.replaceChildren();
+
+    const addSection = (label: string): HTMLElement => {
+      const section = document.createElement('div');
+      section.className = 'mii-section';
+      const title = document.createElement('div');
+      title.className = 'mii-label';
+      title.textContent = label;
+      section.appendChild(title);
+      miiTab.appendChild(section);
+      return section;
+    };
+
+    const addSwatches = (label: string, groupClass: string, colors: string[], current: string, onPick: (color: string) => void) => {
+      const section = addSection(label);
+      const group = document.createElement('div');
+      group.className = `color-swatches ${groupClass}`;
+      colors.forEach((color) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `swatch ${color === current ? 'active' : ''}`;
+        btn.style.background = color;
+        btn.dataset.color = color;
+        btn.addEventListener('click', () => {
+          group.querySelectorAll('.swatch').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          onPick(color);
+        });
+        group.appendChild(btn);
+      });
+      section.appendChild(group);
+    };
+
+    const addStyleButtons = <T extends string>(
+      label: string,
+      groupClass: string,
+      values: T[],
+      current: T,
+      dataKey: string,
+      onPick: (value: T) => void
+    ) => {
+      const section = addSection(label);
+      const group = document.createElement('div');
+      group.className = `style-buttons ${groupClass}`;
+      values.forEach((value) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `style-btn ${value === current ? 'active' : ''}`;
+        btn.dataset[dataKey] = value;
+        btn.textContent = value;
+        btn.addEventListener('click', () => {
+          group.querySelectorAll('.style-btn').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          onPick(value);
+        });
+        group.appendChild(btn);
+      });
+      section.appendChild(group);
+    };
 
     const updateMii = (updates: Partial<MiiAppearance>) => {
       const newMii = { ...mii, ...updates };
       onUpdateAgent(agent.id, { mii: newMii });
     };
 
-    miiTab.querySelectorAll('.skin-swatches .swatch').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        miiTab.querySelectorAll('.skin-swatches .swatch').forEach((b) => b.classList.remove('active'));
-        btn.classList.add('active');
-        updateMii({ skinColor: (btn as HTMLElement).dataset.color! });
-      });
-    });
-
-    miiTab.querySelectorAll('.shirt-swatches .swatch').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        miiTab.querySelectorAll('.shirt-swatches .swatch').forEach((b) => b.classList.remove('active'));
-        btn.classList.add('active');
-        updateMii({ shirtColor: (btn as HTMLElement).dataset.color! });
-      });
-    });
-
-    miiTab.querySelectorAll('.hair-buttons .style-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        miiTab.querySelectorAll('.hair-buttons .style-btn').forEach((b) => b.classList.remove('active'));
-        btn.classList.add('active');
-        updateMii({ hairStyle: (btn as HTMLElement).dataset.style as HairStyle });
-      });
-    });
-
-    miiTab.querySelectorAll('.hair-swatches .swatch').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        miiTab.querySelectorAll('.hair-swatches .swatch').forEach((b) => b.classList.remove('active'));
-        btn.classList.add('active');
-        updateMii({ hairColor: (btn as HTMLElement).dataset.color! });
-      });
-    });
-
-    miiTab.querySelectorAll('.accessory-buttons .style-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        miiTab.querySelectorAll('.accessory-buttons .style-btn').forEach((b) => b.classList.remove('active'));
-        btn.classList.add('active');
-        updateMii({ accessory: (btn as HTMLElement).dataset.accessory as Accessory });
-      });
-    });
-
-    miiTab.querySelectorAll('.expression-buttons .style-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        miiTab.querySelectorAll('.expression-buttons .style-btn').forEach((b) => b.classList.remove('active'));
-        btn.classList.add('active');
-        updateMii({ expression: (btn as HTMLElement).dataset.expression as Expression });
-      });
-    });
+    addSwatches('Skin Tone', 'skin-swatches', SKIN_COLORS, mii.skinColor, (skinColor) => updateMii({ skinColor }));
+    addSwatches('Shirt Color', 'shirt-swatches', SHIRT_COLORS, mii.shirtColor, (shirtColor) => updateMii({ shirtColor }));
+    addStyleButtons('Hair Style', 'hair-buttons', HAIR_STYLES, mii.hairStyle, 'style', (hairStyle) => updateMii({ hairStyle }));
+    addSwatches('Hair Color', 'hair-swatches', HAIR_COLORS, mii.hairColor, (hairColor) => updateMii({ hairColor }));
+    addStyleButtons('Accessory', 'accessory-buttons', ACCESSORIES, mii.accessory, 'accessory', (accessory) => updateMii({ accessory }));
+    addStyleButtons('Expression', 'expression-buttons', EXPRESSIONS, mii.expression, 'expression', (expression) => updateMii({ expression }));
   }
 
   return {

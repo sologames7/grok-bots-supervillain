@@ -21,6 +21,6 @@
     },
     "baseUrl": "."
   },
-  "include": ["src", "server"],
+  "include": ["src", "server", "cursor"],
   "exclude": ["node_modules", "dist"]
 }

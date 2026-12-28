@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import pg from 'pg';
+import { getIdentity } from '../cursor/identity.ts';
 
 const { Pool } = pg;
 
@@ -11,7 +12,26 @@ const PORT = Number(process.env.PORT) || 3001;
 const FLEET_SYNC_TOKEN = process.env.FLEET_SYNC_TOKEN || '';
 const RAW_DB_URL = process.env.FLEET_DB_URL || process.env.DATABASE_URL || '';
 const MAX_MODEL_SIZE = 25 * 1024 * 1024;
+const MAX_PATCH_BODY = 8 * 1024;
+const MAX_BIO_LENGTH = 500;
+const POSITION_BOUND = 200;
 const DB_POLL_INTERVAL = 3000;
+const AGENT_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+const STATUSES = new Set(['active', 'idle', 'blocked', 'offline']);
+const HAIR_STYLES = new Set(['short', 'spiky', 'bob', 'bald', 'ponytail']);
+const ACCESSORIES = new Set(['none', 'glasses', 'cap', 'headset', 'crown']);
+const EXPRESSIONS = new Set(['happy', 'focused', 'chill', 'alert']);
+const PATCH_FIELDS = new Set(['bio', 'position', 'mii', 'status']);
+const MII_FIELDS = new Set(['skinColor', 'shirtColor', 'hairStyle', 'hairColor', 'accessory', 'expression']);
+const DEFAULT_MII: MiiAppearance = {
+  skinColor: '#f5d0c5',
+  shirtColor: '#4a90d9',
+  hairStyle: 'short',
+  hairColor: '#3d2314',
+  accessory: 'none',
+  expression: 'happy',
+};
 
 interface MiiAppearance {
   skinColor: string;
@@ -252,6 +272,168 @@ function checkAuth(req: http.IncomingMessage): boolean {
   return type === 'Bearer' && token === FLEET_SYNC_TOKEN;
 }
 
+async function canPatchAgent(req: http.IncomingMessage): Promise<boolean> {
+  if (checkAuth(req)) return true;
+  const identity = await getIdentity(req);
+  return identity.verified;
+}
+
+function jsonError(
+  res: http.ServerResponse,
+  status: number,
+  corsHeaders: Record<string, string>,
+  error: string
+): void {
+  res.writeHead(status, { ...corsHeaders, 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({ error }));
+}
+
+function parsePosition(value: unknown): [number, number, number] | null {
+  if (!Array.isArray(value) || value.length !== 3) return null;
+  const coords = value.map((entry) => (typeof entry === 'number' ? entry : Number.NaN));
+  if (!coords.every((entry) => Number.isFinite(entry) && Math.abs(entry) <= POSITION_BOUND)) {
+    return null;
+  }
+  return [coords[0], coords[1], coords[2]];
+}
+
+function parseMii(value: unknown, current?: MiiAppearance): MiiAppearance | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+  const input = value as Record<string, unknown>;
+  for (const key of Object.keys(input)) {
+    if (!MII_FIELDS.has(key)) return null;
+  }
+
+  const next: MiiAppearance = { ...(current ?? DEFAULT_MII) };
+
+  if (input.skinColor !== undefined) {
+    if (typeof input.skinColor !== 'string' || !HEX_COLOR_RE.test(input.skinColor)) return null;
+    next.skinColor = input.skinColor;
+  }
+  if (input.shirtColor !== undefined) {
+    if (typeof input.shirtColor !== 'string' || !HEX_COLOR_RE.test(input.shirtColor)) return null;
+    next.shirtColor = input.shirtColor;
+  }
+  if (input.hairColor !== undefined) {
+    if (typeof input.hairColor !== 'string' || !HEX_COLOR_RE.test(input.hairColor)) return null;
+    next.hairColor = input.hairColor;
+  }
+  if (input.hairStyle !== undefined) {
+    if (typeof input.hairStyle !== 'string' || !HAIR_STYLES.has(input.hairStyle)) return null;
+    next.hairStyle = input.hairStyle as MiiAppearance['hairStyle'];
+  }
+  if (input.accessory !== undefined) {
+    if (typeof input.accessory !== 'string' || !ACCESSORIES.has(input.accessory)) return null;
+    next.accessory = input.accessory as MiiAppearance['accessory'];
+  }
+  if (input.expression !== undefined) {
+    if (typeof input.expression !== 'string' || !EXPRESSIONS.has(input.expression)) return null;
+    next.expression = input.expression as MiiAppearance['expression'];
+  }
+
+  return next;
+}
+
+function applyAgentPatch(agent: BotAgent, updates: unknown): string | null {
+  if (typeof updates !== 'object' || updates === null || Array.isArray(updates)) {
+    return 'Body must be a JSON object';
+  }
+
+  const input = updates as Record<string, unknown>;
+  const keys = Object.keys(input);
+  if (keys.length === 0) return 'No updatable fields provided';
+  for (const key of keys) {
+    if (!PATCH_FIELDS.has(key)) return `Unknown field: ${key}`;
+  }
+
+  let nextBio: string | undefined;
+  let nextPosition: [number, number, number] | undefined;
+  let nextStatus: BotAgent['status'] | undefined;
+  let nextMii: MiiAppearance | undefined;
+
+  if (input.bio !== undefined) {
+    if (typeof input.bio !== 'string' || input.bio.length > MAX_BIO_LENGTH) {
+      return 'bio must be a string of at most 500 characters';
+    }
+    nextBio = input.bio;
+  }
+
+  if (input.position !== undefined) {
+    const position = parsePosition(input.position);
+    if (!position) return 'position must be three finite numbers within bounds';
+    nextPosition = position;
+  }
+
+  if (input.status !== undefined) {
+    if (typeof input.status !== 'string' || !STATUSES.has(input.status)) {
+      return 'status must be one of active, idle, blocked, offline';
+    }
+    nextStatus = input.status as BotAgent['status'];
+  }
+
+  if (input.mii !== undefined) {
+    const mii = parseMii(input.mii, agent.mii);
+    if (!mii) return 'mii must use allowed enums and #RRGGBB colors';
+    nextMii = mii;
+  }
+
+  if (nextBio !== undefined) agent.bio = nextBio;
+  if (nextPosition !== undefined) agent.position = nextPosition;
+  if (nextStatus !== undefined) agent.status = nextStatus;
+  if (nextMii !== undefined) agent.mii = nextMii;
+
+  return null;
+}
+
+function decodeRequestPath(rawPath: string): string | null {
+  let current = rawPath;
+  for (let i = 0; i < 5; i++) {
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(current);
+    } catch {
+      return null;
+    }
+    if (decoded === current) return current;
+    current = decoded;
+  }
+  return null;
+}
+
+function isInsideRoot(root: string, candidate: string): boolean {
+  const resolvedRoot = path.resolve(root);
+  const resolvedCandidate = path.resolve(candidate);
+  return resolvedCandidate === resolvedRoot || resolvedCandidate.startsWith(resolvedRoot + path.sep);
+}
+
+function resolveSafeDistPath(rawPathname: string): string | null {
+  const decoded = decodeRequestPath(rawPathname);
+  if (decoded === null) return null;
+  if (decoded.includes('\0') || decoded.includes('\\')) return null;
+  if (!decoded.startsWith('/') || decoded.startsWith('//') || decoded.includes('//')) return null;
+
+  const segments = decoded.split('/');
+  if (segments.some((segment) => segment === '..' || segment === '.')) return null;
+
+  const distRoot = path.resolve(DIST_DIR);
+  const relative = decoded.replace(/^\/+/, '');
+  if (relative !== '' && path.isAbsolute(relative)) return null;
+
+  const resolved = path.resolve(distRoot, relative);
+  if (!isInsideRoot(distRoot, resolved)) return null;
+
+  if (!fs.existsSync(resolved)) return resolved;
+
+  try {
+    const realRoot = fs.realpathSync(distRoot);
+    const realTarget = fs.realpathSync(resolved);
+    if (!isInsideRoot(realRoot, realTarget)) return null;
+    return realTarget;
+  } catch {
+    return null;
+  }
+}
+
 function getMimeType(filepath: string): string {
   const ext = path.extname(filepath).toLowerCase();
   const mimeTypes: Record<string, string> = {
@@ -455,27 +637,44 @@ const server = http.createServer(async (req, res) => {
 
   const agentPatchMatch = url.pathname.match(/^\/api\/fleet\/agent\/([^/]+)$/);
   if (agentPatchMatch && req.method === 'PATCH') {
-    const agentId = decodeURIComponent(agentPatchMatch[1]);
+    if (!(await canPatchAgent(req))) {
+      jsonError(res, 401, corsHeaders, 'Unauthorized');
+      return;
+    }
+
+    let agentId: string;
+    try {
+      agentId = decodeURIComponent(agentPatchMatch[1]);
+    } catch {
+      jsonError(res, 400, corsHeaders, 'Invalid agent id');
+      return;
+    }
+
+    if (!AGENT_ID_RE.test(agentId)) {
+      jsonError(res, 400, corsHeaders, 'Invalid agent id');
+      return;
+    }
+
+    const agent = fleetData.agents.find((a) => a.id === agentId);
+    if (!agent) {
+      jsonError(res, 404, corsHeaders, 'Agent not found');
+      return;
+    }
 
     try {
-      const body = await collectBody(req, 10 * 1024);
-      const updates = JSON.parse(body.toString('utf-8'));
-
-      const agent = fleetData.agents.find((a) => a.id === agentId);
-      if (!agent) {
-        res.writeHead(404, { ...corsHeaders, 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'Agent not found' }));
+      const body = await collectBody(req, MAX_PATCH_BODY);
+      let updates: unknown;
+      try {
+        updates = JSON.parse(body.toString('utf-8'));
+      } catch {
+        jsonError(res, 400, corsHeaders, 'Invalid JSON');
         return;
       }
 
-      if (updates.bio !== undefined) {
-        agent.bio = updates.bio;
-      }
-      if (updates.position !== undefined) {
-        agent.position = updates.position;
-      }
-      if (updates.mii !== undefined) {
-        agent.mii = { ...agent.mii, ...updates.mii };
+      const validationError = applyAgentPatch(agent, updates);
+      if (validationError) {
+        jsonError(res, 400, corsHeaders, validationError);
+        return;
       }
 
       fleetData.timestamp = new Date().toISOString();
@@ -483,11 +682,11 @@ const server = http.createServer(async (req, res) => {
       await saveToDatabase(fleetData);
       broadcastUpdate();
 
-      res.writeHead(200, { ...corsHeaders, 'Content-Type': 'application/json' });
+      res.writeHead(200, { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify(agent));
     } catch (error) {
-      res.writeHead(400, { ...corsHeaders, 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: (error as Error).message }));
+      const message = (error as Error).message;
+      jsonError(res, 400, corsHeaders, message === 'Payload too large' ? 'Payload too large' : 'Invalid request');
     }
     return;
   }
@@ -544,10 +743,21 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (fs.existsSync(DIST_DIR)) {
-    let filepath = path.join(DIST_DIR, url.pathname);
+    const rawPath = (req.url || '/').split('?')[0] || '/';
+    const safePath = resolveSafeDistPath(rawPath);
+    if (safePath === null) {
+      jsonError(res, 404, corsHeaders, 'Not found');
+      return;
+    }
 
+    let filepath = safePath;
     if (fs.existsSync(filepath) && fs.statSync(filepath).isDirectory()) {
-      filepath = path.join(filepath, 'index.html');
+      const indexCandidate = resolveSafeDistPath(`${rawPath.replace(/\/+$/, '')}/index.html`);
+      if (indexCandidate === null) {
+        jsonError(res, 404, corsHeaders, 'Not found');
+        return;
+      }
+      filepath = indexCandidate;
     }
 
     if (fs.existsSync(filepath) && fs.statSync(filepath).isFile()) {
@@ -555,9 +765,9 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    if (!url.pathname.startsWith('/api/')) {
-      const indexPath = path.join(DIST_DIR, 'index.html');
-      if (fs.existsSync(indexPath)) {
+    if (rawPath === '/' || rawPath === '') {
+      const indexPath = resolveSafeDistPath('/index.html');
+      if (indexPath && fs.existsSync(indexPath) && fs.statSync(indexPath).isFile()) {
         serveStaticFile(res, indexPath);
         return;
       }

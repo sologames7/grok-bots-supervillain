@@ -433,10 +433,23 @@ export class MiiAvatar extends THREE.Group {
       this.setAnimationState(agent.status);
     }
 
-    const statusColor = STATUS_COLORS[agent.status];
+    const statusColor = STATUS_COLORS[agent.status] ?? STATUS_COLORS.offline;
     (this.statusRing.material as THREE.MeshBasicMaterial).color.setHex(statusColor);
 
     this.updateNameSprite();
+
+    const nextMii = agent.mii;
+    if (
+      nextMii &&
+      (nextMii.skinColor !== this.mii.skinColor ||
+        nextMii.shirtColor !== this.mii.shirtColor ||
+        nextMii.hairStyle !== this.mii.hairStyle ||
+        nextMii.hairColor !== this.mii.hairColor ||
+        nextMii.accessory !== this.mii.accessory ||
+        nextMii.expression !== this.mii.expression)
+    ) {
+      this.updateAppearance(nextMii);
+    }
   }
 
   private updateNameSprite(): void {

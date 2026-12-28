@@ -46,8 +46,9 @@ export async function updateAgent(
   updates: Partial<Pick<BotAgent, 'bio' | 'position' | 'mii'>>
 ): Promise<BotAgent | null> {
   try {
-    const response = await fetch(`${FLEET_API_URL}/agent/${agentId}`, {
+    const response = await fetch(`${FLEET_API_URL}/agent/${encodeURIComponent(agentId)}`, {
       method: 'PATCH',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(updates),
     });
