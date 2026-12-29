@@ -37,6 +37,38 @@ export interface TokenQuota {
   limit: number;
 }
 
+export interface AgentExploit {
+  date: string;
+  tache: string;
+}
+
+export interface AgentBio {
+  base: string[];
+  exploits: AgentExploit[];
+}
+
+export function isAgentBio(value: unknown): value is AgentBio {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export function bioBaseLines(bio: BotAgent['bio']): string[] {
+  if (typeof bio === 'string') return bio.trim() ? [bio.trim()] : [];
+  if (!isAgentBio(bio) || !Array.isArray(bio.base)) return [];
+  return bio.base.filter((line) => typeof line === 'string' && line.trim()).map((line) => line.trim());
+}
+
+export function bioExploits(bio: BotAgent['bio']): AgentExploit[] {
+  if (!isAgentBio(bio) || !Array.isArray(bio.exploits)) return [];
+  return bio.exploits
+    .filter((exploit) => exploit && typeof exploit.date === 'string' && typeof exploit.tache === 'string')
+    .slice()
+    .sort((a, b) => b.date.localeCompare(a.date) || b.tache.localeCompare(a.tache));
+}
+
+export function teamExploitCount(agents: BotAgent[]): number {
+  return agents.reduce((total, agent) => total + bioExploits(agent.bio).length, 0);
+}
+
 export interface BotAgent {
   id: string;
   label: string;
@@ -47,7 +79,8 @@ export interface BotAgent {
   currentTask: string | null;
   lastThought: string | null;
   tokenQuota: TokenQuota;
-  bio?: string;
+  about?: string;
+  bio?: string | AgentBio;
   position?: [number, number, number];
   mii?: MiiAppearance;
   usageShare?: number;
@@ -134,7 +167,24 @@ export function normalizeAgent(agent: BotAgent): BotAgent {
     },
     pole: typeof agent.pole === 'string' && agent.pole.trim() ? agent.pole.trim().slice(0, 48) : undefined,
     color: isPoleColor(agent.color) ? agent.color : undefined,
+    about: typeof agent.about === 'string' && agent.about.trim() ? agent.about.trim().slice(0, 400) : undefined,
+    bio: normalizeBio(agent.bio),
   };
+}
+
+function normalizeBio(bio: BotAgent['bio']): BotAgent['bio'] {
+  if (typeof bio === 'string') return bio;
+  if (!isAgentBio(bio)) return undefined;
+  const base = Array.isArray(bio.base)
+    ? bio.base.filter((line) => typeof line === 'string').map((line) => line.trim()).filter(Boolean).slice(0, 12)
+    : [];
+  const exploits = Array.isArray(bio.exploits)
+    ? bio.exploits
+        .filter((exploit) => exploit && typeof exploit.date === 'string' && typeof exploit.tache === 'string')
+        .map((exploit) => ({ date: exploit.date, tache: exploit.tache.trim() }))
+        .filter((exploit) => /^\d{4}-\d{2}-\d{2}$/.test(exploit.date) && exploit.tache)
+    : [];
+  return { base, exploits };
 }
 
 export function normalizeFleet(data: FleetData): FleetData {

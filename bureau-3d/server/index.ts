@@ -53,7 +53,8 @@ interface BotAgent {
   currentTask: string | null;
   lastThought: string | null;
   tokenQuota: { used: number; limit: number };
-  bio?: string;
+  about?: string;
+  bio?: string | { base?: unknown; exploits?: unknown };
   position?: [number, number, number];
   mii?: MiiAppearance;
   usageShare?: number;
@@ -158,7 +159,63 @@ function normalizeAgent(agent: BotAgent): BotAgent {
     },
     pole: typeof agent.pole === 'string' && agent.pole.trim() ? agent.pole.trim().slice(0, 48) : undefined,
     color: typeof agent.color === 'string' && POLE_COLORS.has(agent.color) ? agent.color : undefined,
+    about: typeof agent.about === 'string' && agent.about.trim() ? agent.about.trim().slice(0, 400) : undefined,
+    bio: normalizeBio(agent.bio),
   };
+}
+
+const EXPLOIT_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_EXPLOIT_TASK = 280;
+const MAX_EXPLOITS = 200;
+
+function normalizeBio(bio: BotAgent['bio']): BotAgent['bio'] {
+  if (typeof bio === 'string') return bio;
+  if (!bio || typeof bio !== 'object' || Array.isArray(bio)) return undefined;
+  const base = Array.isArray(bio.base)
+    ? bio.base.filter((line): line is string => typeof line === 'string').map((line) => line.trim()).filter(Boolean).slice(0, 12)
+    : [];
+  const exploits = Array.isArray(bio.exploits)
+    ? bio.exploits
+        .filter((exploit): exploit is { date: string; tache: string } => {
+          if (!exploit || typeof exploit !== 'object') return false;
+          const item = exploit as { date?: unknown; tache?: unknown };
+          return typeof item.date === 'string' && typeof item.tache === 'string';
+        })
+        .map((exploit) => ({ date: exploit.date, tache: exploit.tache.trim() }))
+        .filter((exploit) => EXPLOIT_DATE_RE.test(exploit.date) && exploit.tache)
+        .slice(0, MAX_EXPLOITS)
+    : [];
+  return { base, exploits };
+}
+
+function isValidExploitDate(date: string): boolean {
+  if (!EXPLOIT_DATE_RE.test(date)) return false;
+  const [year, month, day] = date.split('-').map(Number);
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  return parsed.getUTCFullYear() === year && parsed.getUTCMonth() === month - 1 && parsed.getUTCDate() === day;
+}
+
+function appendExploit(agent: BotAgent, date: string, tache: string): 'added' | 'duplicate' | 'full' {
+  const current = normalizeBio(agent.bio);
+  const structured = current && typeof current === 'object'
+    ? current
+    : { base: typeof current === 'string' && current.trim() ? [current.trim()] : [], exploits: [] };
+  const bio = {
+    base: Array.isArray(structured.base) ? structured.base.filter((line): line is string => typeof line === 'string') : [],
+    exploits: Array.isArray(structured.exploits)
+      ? structured.exploits.filter((exploit): exploit is { date: string; tache: string } => {
+          return Boolean(exploit) && typeof exploit === 'object' && typeof exploit.date === 'string' && typeof exploit.tache === 'string';
+        })
+      : [],
+  };
+
+  if (bio.exploits.some((exploit) => exploit.date === date && exploit.tache === tache)) {
+    return 'duplicate';
+  }
+  if (bio.exploits.length >= MAX_EXPLOITS) return 'full';
+  bio.exploits.push({ date, tache });
+  agent.bio = bio;
+  return 'added';
 }
 
 function normalizeFleet(data: FleetData): FleetData {
@@ -425,6 +482,9 @@ function applyAgentPatch(agent: BotAgent, updates: unknown): string | null {
   let nextMii: MiiAppearance | undefined;
 
   if (input.bio !== undefined) {
+    if (typeof agent.bio === 'object' && agent.bio !== null) {
+      return 'structured bio can only grow through the exploit endpoint';
+    }
     if (typeof input.bio !== 'string' || input.bio.length > MAX_BIO_LENGTH) {
       return 'bio must be a string of at most 500 characters';
     }
@@ -706,6 +766,82 @@ const server = http.createServer(async (req, res) => {
     } catch (error) {
       res.writeHead(400, { ...corsHeaders, 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: (error as Error).message }));
+    }
+    return;
+  }
+
+  const exploitMatch = url.pathname.match(/^\/api\/fleet\/agent\/([^/]+)\/exploit$/);
+  if (exploitMatch && req.method === 'POST') {
+    if (!checkAuth(req)) {
+      jsonError(res, 401, corsHeaders, 'Unauthorized');
+      return;
+    }
+
+    let agentId: string;
+    try {
+      agentId = decodeURIComponent(exploitMatch[1]);
+    } catch {
+      jsonError(res, 400, corsHeaders, 'Invalid agent id');
+      return;
+    }
+
+    if (!AGENT_ID_RE.test(agentId)) {
+      jsonError(res, 400, corsHeaders, 'Invalid agent id');
+      return;
+    }
+
+    const agent = fleetData.agents.find((item) => item.id === agentId);
+    if (!agent) {
+      jsonError(res, 404, corsHeaders, 'Agent not found');
+      return;
+    }
+
+    try {
+      const body = await collectBody(req, MAX_PATCH_BODY);
+      let payload: unknown;
+      try {
+        payload = JSON.parse(body.toString('utf-8'));
+      } catch {
+        jsonError(res, 400, corsHeaders, 'Invalid JSON');
+        return;
+      }
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+        jsonError(res, 400, corsHeaders, 'Body must be a JSON object');
+        return;
+      }
+      const input = payload as Record<string, unknown>;
+      const keys = Object.keys(input);
+      if (keys.some((key) => key !== 'date' && key !== 'tache') || keys.length !== 2) {
+        jsonError(res, 400, corsHeaders, 'Body must contain only date and tache');
+        return;
+      }
+      if (typeof input.date !== 'string' || !isValidExploitDate(input.date)) {
+        jsonError(res, 400, corsHeaders, 'date must be YYYY-MM-DD');
+        return;
+      }
+      if (typeof input.tache !== 'string' || !input.tache.trim() || input.tache.trim().length > MAX_EXPLOIT_TASK) {
+        jsonError(res, 400, corsHeaders, 'tache must be a short non-empty string');
+        return;
+      }
+
+      const result = appendExploit(agent, input.date, input.tache.trim());
+      if (result === 'full') {
+        jsonError(res, 400, corsHeaders, 'Exploit limit reached');
+        return;
+      }
+
+      if (result === 'added') {
+        fleetData.timestamp = new Date().toISOString();
+        saveFleetData(fleetData);
+        await saveToDatabase(fleetData);
+        broadcastUpdate();
+      }
+
+      res.writeHead(200, { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ appended: result === 'added', agent }));
+    } catch (error) {
+      const message = (error as Error).message;
+      jsonError(res, 400, corsHeaders, message === 'Payload too large' ? 'Payload too large' : 'Invalid request');
     }
     return;
   }

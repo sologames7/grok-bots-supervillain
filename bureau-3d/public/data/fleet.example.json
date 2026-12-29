@@ -16,7 +16,17 @@
         "used": 45000,
         "limit": 100000
       },
-      "bio": "Central oversight coordinator",
+      "bio": {
+        "base": [
+          "Central oversight coordinator"
+        ],
+        "exploits": [
+          {
+            "date": "2026-12-20",
+            "tache": "Mapped the morning watch"
+          }
+        ]
+      },
       "mii": {
         "skinColor": "#e8beac",
         "shirtColor": "#1e3a5f",
@@ -26,7 +36,8 @@
         "expression": "focused"
       },
       "pole": "Workshop",
-      "color": "violet"
+      "color": "violet",
+      "about": "Keep the deck coordinated"
     },
     {
       "id": "Bot_01",
@@ -43,7 +54,21 @@
         "used": 12500,
         "limit": 50000
       },
-      "bio": "Data analysis specialist",
+      "bio": {
+        "base": [
+          "Curious specialist who likes clean routines."
+        ],
+        "exploits": [
+          {
+            "date": "2026-12-18",
+            "tache": "Checked the signal lamps"
+          },
+          {
+            "date": "2026-12-22",
+            "tache": "Logged a clean handoff"
+          }
+        ]
+      },
       "mii": {
         "skinColor": "#f5d0c5",
         "shirtColor": "#14b8a6",
@@ -53,7 +78,8 @@
         "expression": "happy"
       },
       "pole": "Watch",
-      "color": "blue"
+      "color": "blue",
+      "about": "Watch the incoming signals"
     },
     {
       "id": "Bot_02",
@@ -68,7 +94,12 @@
         "used": 8000,
         "limit": 50000
       },
-      "bio": "General purpose assistant",
+      "bio": {
+        "base": [
+          "Quiet helper who steps in when a room is empty."
+        ],
+        "exploits": []
+      },
       "mii": {
         "skinColor": "#d4a574",
         "shirtColor": "#14b8a6",
@@ -78,7 +109,8 @@
         "expression": "chill"
       },
       "pole": "Relay",
-      "color": "orange"
+      "color": "orange",
+      "about": "Relay status between rooms"
     },
     {
       "id": "Bot_03",
@@ -93,7 +125,17 @@
         "used": 23000,
         "limit": 50000
       },
-      "bio": "Report automation",
+      "bio": {
+        "base": [
+          "Steady coordinator who keeps the watch calm."
+        ],
+        "exploits": [
+          {
+            "date": "2026-12-20",
+            "tache": "Mapped the morning watch"
+          }
+        ]
+      },
       "mii": {
         "skinColor": "#f5d0c5",
         "shirtColor": "#14b8a6",
@@ -103,7 +145,8 @@
         "expression": "focused"
       },
       "pole": "Desk",
-      "color": "cyan"
+      "color": "cyan",
+      "about": "Hold the desk while the crew sails"
     },
     {
       "id": "Bot_04",
@@ -118,7 +161,21 @@
         "used": 15000,
         "limit": 50000
       },
-      "bio": "API integration handler",
+      "bio": {
+        "base": [
+          "API integration handler"
+        ],
+        "exploits": [
+          {
+            "date": "2026-12-18",
+            "tache": "Checked the signal lamps"
+          },
+          {
+            "date": "2026-12-22",
+            "tache": "Logged a clean handoff"
+          }
+        ]
+      },
       "mii": {
         "skinColor": "#c68642",
         "shirtColor": "#14b8a6",
@@ -128,7 +185,8 @@
         "expression": "alert"
       },
       "pole": "Workshop",
-      "color": "red"
+      "color": "red",
+      "about": "Keep the deck coordinated"
     },
     {
       "id": "Bot_05",
@@ -143,7 +201,12 @@
         "used": 31000,
         "limit": 50000
       },
-      "bio": "File system organizer",
+      "bio": {
+        "base": [
+          "Quiet helper who steps in when a room is empty."
+        ],
+        "exploits": []
+      },
       "mii": {
         "skinColor": "#f5d0c5",
         "shirtColor": "#f97316",
@@ -153,7 +216,8 @@
         "expression": "focused"
       },
       "pole": "Watch",
-      "color": "yellow"
+      "color": "yellow",
+      "about": "Watch the incoming signals"
     },
     {
       "id": "Bot_06",
@@ -168,7 +232,17 @@
         "used": 5000,
         "limit": 50000
       },
-      "bio": "Quick response unit",
+      "bio": {
+        "base": [
+          "Steady coordinator who keeps the watch calm."
+        ],
+        "exploits": [
+          {
+            "date": "2026-12-20",
+            "tache": "Mapped the morning watch"
+          }
+        ]
+      },
       "mii": {
         "skinColor": "#8d5524",
         "shirtColor": "#f97316",
@@ -178,7 +252,8 @@
         "expression": "happy"
       },
       "pole": "Relay",
-      "color": "green"
+      "color": "green",
+      "about": "Relay status between rooms"
     },
     {
       "id": "Bot_07",
@@ -193,7 +268,21 @@
         "used": 0,
         "limit": 50000
       },
-      "bio": "Under maintenance",
+      "bio": {
+        "base": [
+          "Curious specialist who likes clean routines."
+        ],
+        "exploits": [
+          {
+            "date": "2026-12-18",
+            "tache": "Checked the signal lamps"
+          },
+          {
+            "date": "2026-12-22",
+            "tache": "Logged a clean handoff"
+          }
+        ]
+      },
       "mii": {
         "skinColor": "#f5d0c5",
         "shirtColor": "#f97316",
@@ -203,7 +292,8 @@
         "expression": "chill"
       },
       "pole": "Desk",
-      "color": "violet"
+      "color": "violet",
+      "about": "Hold the desk while the crew sails"
     },
     {
       "id": "Bot_08",
@@ -218,7 +308,12 @@
         "used": 28000,
         "limit": 50000
       },
-      "bio": "Pattern analysis expert",
+      "bio": {
+        "base": [
+          "Pattern analysis expert"
+        ],
+        "exploits": []
+      },
       "mii": {
         "skinColor": "#e8beac",
         "shirtColor": "#f97316",
@@ -228,7 +323,8 @@
         "expression": "focused"
       },
       "pole": "Workshop",
-      "color": "blue"
+      "color": "blue",
+      "about": "Keep the deck coordinated"
     },
     {
       "id": "Bot_09",
@@ -243,7 +339,17 @@
         "used": 42000,
         "limit": 50000
       },
-      "bio": "Task completion tracker",
+      "bio": {
+        "base": [
+          "Steady coordinator who keeps the watch calm."
+        ],
+        "exploits": [
+          {
+            "date": "2026-12-20",
+            "tache": "Mapped the morning watch"
+          }
+        ]
+      },
       "mii": {
         "skinColor": "#f5d0c5",
         "shirtColor": "#8b5cf6",
@@ -253,7 +359,8 @@
         "expression": "happy"
       },
       "pole": "Watch",
-      "color": "orange"
+      "color": "orange",
+      "about": "Watch the incoming signals"
     },
     {
       "id": "Bot_10",
@@ -268,7 +375,21 @@
         "used": 19000,
         "limit": 50000
       },
-      "bio": "Log management specialist",
+      "bio": {
+        "base": [
+          "Curious specialist who likes clean routines."
+        ],
+        "exploits": [
+          {
+            "date": "2026-12-18",
+            "tache": "Checked the signal lamps"
+          },
+          {
+            "date": "2026-12-22",
+            "tache": "Logged a clean handoff"
+          }
+        ]
+      },
       "mii": {
         "skinColor": "#d4a574",
         "shirtColor": "#8b5cf6",
@@ -278,7 +399,8 @@
         "expression": "focused"
       },
       "pole": "Relay",
-      "color": "cyan"
+      "color": "cyan",
+      "about": "Relay status between rooms"
     },
     {
       "id": "Bot_11",
@@ -293,7 +415,12 @@
         "used": 36000,
         "limit": 50000
       },
-      "bio": "Database operations",
+      "bio": {
+        "base": [
+          "Quiet helper who steps in when a room is empty."
+        ],
+        "exploits": []
+      },
       "mii": {
         "skinColor": "#f5d0c5",
         "shirtColor": "#8b5cf6",
@@ -303,7 +430,8 @@
         "expression": "alert"
       },
       "pole": "Desk",
-      "color": "red"
+      "color": "red",
+      "about": "Hold the desk while the crew sails"
     },
     {
       "id": "Bot_12",
@@ -318,7 +446,17 @@
         "used": 47000,
         "limit": 50000
       },
-      "bio": "Optimization engine",
+      "bio": {
+        "base": [
+          "Optimization engine"
+        ],
+        "exploits": [
+          {
+            "date": "2026-12-20",
+            "tache": "Mapped the morning watch"
+          }
+        ]
+      },
       "mii": {
         "skinColor": "#c68642",
         "shirtColor": "#8b5cf6",
@@ -328,7 +466,8 @@
         "expression": "focused"
       },
       "pole": "Workshop",
-      "color": "yellow"
+      "color": "yellow",
+      "about": "Keep the deck coordinated"
     },
     {
       "id": "Bot_13",
@@ -343,7 +482,21 @@
         "used": 11000,
         "limit": 50000
       },
-      "bio": "Flexible worker",
+      "bio": {
+        "base": [
+          "Curious specialist who likes clean routines."
+        ],
+        "exploits": [
+          {
+            "date": "2026-12-18",
+            "tache": "Checked the signal lamps"
+          },
+          {
+            "date": "2026-12-22",
+            "tache": "Logged a clean handoff"
+          }
+        ]
+      },
       "mii": {
         "skinColor": "#f5d0c5",
         "shirtColor": "#22c55e",
@@ -353,7 +506,8 @@
         "expression": "chill"
       },
       "pole": "Watch",
-      "color": "green"
+      "color": "green",
+      "about": "Watch the incoming signals"
     },
     {
       "id": "Bot_14",
@@ -368,7 +522,12 @@
         "used": 22000,
         "limit": 50000
       },
-      "bio": "Quality assurance",
+      "bio": {
+        "base": [
+          "Quiet helper who steps in when a room is empty."
+        ],
+        "exploits": []
+      },
       "mii": {
         "skinColor": "#8d5524",
         "shirtColor": "#22c55e",
@@ -378,7 +537,8 @@
         "expression": "focused"
       },
       "pole": "Relay",
-      "color": "violet"
+      "color": "violet",
+      "about": "Relay status between rooms"
     },
     {
       "id": "Bot_15",
@@ -393,7 +553,17 @@
         "used": 48500,
         "limit": 50000
       },
-      "bio": "ML training specialist",
+      "bio": {
+        "base": [
+          "Steady coordinator who keeps the watch calm."
+        ],
+        "exploits": [
+          {
+            "date": "2026-12-20",
+            "tache": "Mapped the morning watch"
+          }
+        ]
+      },
       "mii": {
         "skinColor": "#e8beac",
         "shirtColor": "#22c55e",
@@ -403,7 +573,8 @@
         "expression": "focused"
       },
       "pole": "Desk",
-      "color": "blue"
+      "color": "blue",
+      "about": "Hold the desk while the crew sails"
     },
     {
       "id": "Bot_16",
@@ -418,7 +589,21 @@
         "used": 3000,
         "limit": 50000
       },
-      "bio": "On-call responder",
+      "bio": {
+        "base": [
+          "On-call responder"
+        ],
+        "exploits": [
+          {
+            "date": "2026-12-18",
+            "tache": "Checked the signal lamps"
+          },
+          {
+            "date": "2026-12-22",
+            "tache": "Logged a clean handoff"
+          }
+        ]
+      },
       "group": "bots",
       "mii": {
         "skinColor": "#f5d0c5",
@@ -429,7 +614,8 @@
         "expression": "happy"
       },
       "pole": "Workshop",
-      "color": "orange"
+      "color": "orange",
+      "about": "Keep the deck coordinated"
     }
   ],
   "crew": [

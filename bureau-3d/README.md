@@ -60,7 +60,7 @@ FLEET_SYNC_TOKEN=          # Server-only Bearer token for write routes
 
 ## Write authentication
 
-`POST /api/fleet`, `POST /api/fleet/dispatch`, `POST /api/model`, and `PATCH /api/fleet/agent/:id` require `Authorization: Bearer $FLEET_SYNC_TOKEN`.
+`POST /api/fleet`, `POST /api/fleet/dispatch`, `POST /api/model`, `POST /api/fleet/agent/:id/exploit`, and `PATCH /api/fleet/agent/:id` require `Authorization: Bearer $FLEET_SYNC_TOKEN`. The exploit route only appends `{ date, tache }` and ignores an identical pair.
 
 The browser never receives `FLEET_SYNC_TOKEN`. In the private published app, drag-and-drop, the Mii editor, and bio edits call `PATCH /api/fleet/agent/:id` without that token. The server accepts those requests only when the host has already signed in the viewer and attached a verified identity header. Scripts and CI keep using the Bearer token.
 

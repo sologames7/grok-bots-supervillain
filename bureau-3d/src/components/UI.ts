@@ -1,5 +1,5 @@
 import type { BotAgent, CrewMember, FleetCounts, AggregateQuota, SceneNode, CameraPreset, MiiAppearance, HairStyle, Accessory, Expression } from '@/types';
-import { CAMERA_PRESETS, DEFAULT_MII, ZONE_COLORS, POLE_COLORS, isPoleColor } from '@/types';
+import { CAMERA_PRESETS, DEFAULT_MII, ZONE_COLORS, POLE_COLORS, isPoleColor, poleHex, bioBaseLines, bioExploits } from '@/types';
 
 export type CameraMode = 'orbit' | 'freefly';
 export type SceneView = 'ship' | 'hq';
@@ -404,7 +404,7 @@ export function createInspectorPanel(
   onFocus: (agentId: string) => void,
   onClose?: () => void
 ): {
-  show: (agent: BotAgent) => void;
+  show: (agent: BotAgent, teamExploits?: number) => void;
   showCrew: (member: CrewMember) => void;
   hide: () => void;
 } {
@@ -456,34 +456,102 @@ export function createInspectorPanel(
 
   container.appendChild(panel);
 
-  function renderFiche(agent: BotAgent): void {
+  function renderFiche(agent: BotAgent, teamExploits = 0): void {
     const used = Number.isFinite(agent.tokenQuota?.used) ? agent.tokenQuota.used : 0;
     const limit = Number.isFinite(agent.tokenQuota?.limit) && agent.tokenQuota.limit > 0 ? agent.tokenQuota.limit : 1;
     const quotaPercent = Math.max(0, Math.min(100, (used / limit) * 100));
     const status = safeStatus(agent.status);
+    const accent = poleHex(agent) || '#8b93a7';
 
     ficheTab.replaceChildren();
 
+    const profile = document.createElement('div');
+    profile.className = 'profile-card';
+
+    const avatar = document.createElement('div');
+    avatar.className = 'profile-avatar';
+    avatar.style.background = accent;
+    avatar.textContent = (agent.label || '?').trim().slice(0, 1).toUpperCase();
+
+    const identity = document.createElement('div');
+    identity.className = 'profile-identity';
+    const name = document.createElement('div');
+    name.className = 'profile-name';
+    name.textContent = agent.label;
+    const titleLine = document.createElement('div');
+    titleLine.className = 'profile-title';
+    titleLine.textContent = agent.pole || agent.activity || status;
+    identity.append(name, titleLine);
+    profile.append(avatar, identity);
+    ficheTab.appendChild(profile);
+
+    const aboutSection = document.createElement('section');
+    aboutSection.className = 'profile-section';
+    const aboutTitle = document.createElement('h3');
+    aboutTitle.textContent = 'À propos';
+    const aboutText = document.createElement('p');
+    aboutText.className = 'profile-about';
+    aboutText.textContent = agent.about?.trim() || 'Mission à préciser';
+    aboutSection.append(aboutTitle, aboutText);
+    ficheTab.appendChild(aboutSection);
+
+    const bioSection = document.createElement('section');
+    bioSection.className = 'profile-section';
+    const bioTitle = document.createElement('h3');
+    bioTitle.textContent = 'Bio';
+    bioSection.appendChild(bioTitle);
+
+    const baseLines = bioBaseLines(agent.bio);
+    if (baseLines.length === 0) {
+      const emptyBase = document.createElement('p');
+      emptyBase.className = 'profile-muted';
+      emptyBase.textContent = 'Caractère en cours';
+      bioSection.appendChild(emptyBase);
+    } else {
+      baseLines.forEach((line) => {
+        const item = document.createElement('p');
+        item.className = 'profile-base';
+        item.textContent = line;
+        bioSection.appendChild(item);
+      });
+    }
+
+    const exploitHead = document.createElement('div');
+    exploitHead.className = 'exploit-head';
+    const exploitTitle = document.createElement('h4');
+    exploitTitle.textContent = 'Exploits';
+    const counter = document.createElement('span');
+    counter.className = 'exploit-count';
+    counter.textContent = `${teamExploits} exploits pour l'équipe`;
+    exploitHead.append(exploitTitle, counter);
+    bioSection.appendChild(exploitHead);
+
+    const exploits = bioExploits(agent.bio);
+    if (exploits.length === 0) {
+      const upcoming = document.createElement('p');
+      upcoming.className = 'profile-muted';
+      upcoming.textContent = 'À venir';
+      bioSection.appendChild(upcoming);
+    } else {
+      const timeline = document.createElement('ol');
+      timeline.className = 'exploit-timeline';
+      exploits.forEach((exploit) => {
+        const item = document.createElement('li');
+        const date = document.createElement('time');
+        date.dateTime = exploit.date;
+        date.textContent = exploit.date;
+        const task = document.createElement('span');
+        task.textContent = exploit.tache;
+        item.append(date, task);
+        timeline.appendChild(item);
+      });
+      bioSection.appendChild(timeline);
+    }
+    ficheTab.appendChild(bioSection);
+
     appendFicheRow(ficheTab, 'Status', ficheValue(status, `status-badge status-${status}`));
-    appendFicheRow(ficheTab, 'Zone', ficheValue(agent.zone ?? ''));
-    if (agent.room) appendFicheRow(ficheTab, 'Room', ficheValue(agent.room));
-    if (agent.group) appendFicheRow(ficheTab, 'Group', ficheValue(agent.group));
-    appendFicheRow(ficheTab, 'Origin', ficheValue(agent.origin ?? ''));
-
-    const bioInput = document.createElement('input');
-    bioInput.type = 'text';
-    bioInput.className = 'fiche-input bio-input';
-    bioInput.value = agent.bio || '';
-    bioInput.placeholder = 'Role description...';
-    bioInput.maxLength = 500;
-    appendFicheRow(ficheTab, 'Bio', bioInput);
-    bioInput.addEventListener('change', () => {
-      onUpdateAgent(agent.id, { bio: bioInput.value });
-    });
-
     appendFicheRow(ficheTab, 'Activity', ficheValue(agent.activity ?? ''));
     appendFicheRow(ficheTab, 'Current Task', ficheValue(agent.currentTask || 'None'));
-    appendFicheRow(ficheTab, 'Last Thought', ficheValue(agent.lastThought || 'None', 'thought'));
 
     if (agent.usageShare !== undefined && Number.isFinite(agent.usageShare)) {
       appendFicheRow(ficheTab, 'Usage semaine', ficheValue(`${agent.usageShare}% de l'usage semaine`));
@@ -627,10 +695,10 @@ export function createInspectorPanel(
   }
 
   return {
-    show(agent: BotAgent) {
+    show(agent: BotAgent, teamExploits = 0) {
       focusedAgentId = agent.id;
       title.textContent = agent.label;
-      renderFiche(agent);
+      renderFiche(agent, teamExploits);
       renderMiiEditor(agent);
       panel.classList.remove('hidden');
     },

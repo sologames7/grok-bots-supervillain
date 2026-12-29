@@ -549,7 +549,7 @@ html, body {
 
   #ui.card-open .inspector-panel {
     bottom: 8px;
-    max-height: 52vh;
+    max-height: 72vh;
   }
 }
 
@@ -639,6 +639,101 @@ html, body {
 
 .inspector-content {
   padding: 16px;
+}
+
+.profile-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.profile-avatar {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #10131c;
+  font-size: 22px;
+  font-weight: 700;
+  flex: 0 0 auto;
+}
+
+.profile-name {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.profile-title {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.profile-section {
+  margin: 0 0 14px;
+}
+
+.profile-section h3,
+.profile-section h4 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  letter-spacing: 0.01em;
+  color: var(--text-secondary);
+}
+
+.profile-about,
+.profile-base,
+.profile-muted {
+  margin: 0 0 6px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--text-primary);
+}
+
+.profile-muted {
+  color: var(--text-secondary);
+}
+
+.exploit-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.exploit-count {
+  font-size: 11px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.exploit-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 12px;
+  border-left: 2px solid rgba(255, 255, 255, 0.12);
+}
+
+.exploit-timeline li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 0 10px 10px;
+}
+
+.exploit-timeline time {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.exploit-timeline span {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text-primary);
 }
 
 .inspector-row {

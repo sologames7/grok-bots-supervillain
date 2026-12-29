@@ -41,7 +41,25 @@ function normalizeAgent(agent) {
     },
     pole: typeof agent?.pole === 'string' && agent.pole.trim() ? agent.pole.trim().slice(0, 48) : undefined,
     color: typeof agent?.color === 'string' && POLE_COLORS.has(agent.color) ? agent.color : undefined,
+    about: typeof agent?.about === 'string' && agent.about.trim() ? agent.about.trim().slice(0, 400) : undefined,
+    bio: normalizeBio(agent?.bio),
   };
+}
+
+function normalizeBio(bio) {
+  if (typeof bio === 'string') return bio;
+  if (!bio || typeof bio !== 'object' || Array.isArray(bio)) return undefined;
+  const base = Array.isArray(bio.base)
+    ? bio.base.filter((line) => typeof line === 'string').map((line) => line.trim()).filter(Boolean).slice(0, 12)
+    : [];
+  const exploits = Array.isArray(bio.exploits)
+    ? bio.exploits
+        .filter((exploit) => exploit && typeof exploit.date === 'string' && typeof exploit.tache === 'string')
+        .map((exploit) => ({ date: exploit.date, tache: exploit.tache.trim() }))
+        .filter((exploit) => /^\d{4}-\d{2}-\d{2}$/.test(exploit.date) && exploit.tache)
+        .slice(0, 200)
+    : [];
+  return { base, exploits };
 }
 
 function normalizeFleet(data, source) {

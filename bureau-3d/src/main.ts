@@ -12,6 +12,7 @@ import {
 import { createFleetStore } from './hooks/useFleet';
 import { getModelUrl, getFallbackModelUrl, updateAgent } from './utils/api';
 import type { CameraPreset, SceneNode, FleetData, BotAgent, MiiAppearance } from './types';
+import { teamExploitCount } from './types';
 import './styles.css';
 
 async function main(): Promise<void> {
@@ -208,7 +209,7 @@ async function main(): Promise<void> {
 
     const selectedCrew = fleet.crew.find((member) => member.id === selectedCrewId) ?? null;
     if (fleet.selectedAgent) {
-      inspector.show(fleet.selectedAgent);
+      inspector.show(fleet.selectedAgent, teamExploitCount(fleet.agents));
       flyHint.setRaised(true);
       uiContainer.classList.add('card-open');
     } else if (selectedCrew) {
