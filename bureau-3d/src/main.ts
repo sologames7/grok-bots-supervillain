@@ -206,12 +206,15 @@ async function main(): Promise<void> {
     if (fleet.selectedAgent) {
       inspector.show(fleet.selectedAgent);
       flyHint.setRaised(true);
+      uiContainer.classList.add('card-open');
     } else if (selectedCrew) {
       inspector.showCrew(selectedCrew);
       flyHint.setRaised(true);
+      uiContainer.classList.add('card-open');
     } else {
       inspector.hide();
       flyHint.setRaised(false);
+      uiContainer.classList.remove('card-open');
     }
   }
 

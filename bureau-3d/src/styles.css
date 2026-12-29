@@ -493,8 +493,17 @@ html, body {
   .inspector-panel {
     width: calc(100vw - 16px);
     bottom: calc(24vh + 16px);
-    max-height: 38vh;
+    max-height: 42vh;
     overflow: auto;
+  }
+
+  #ui.card-open .right-panel {
+    display: none;
+  }
+
+  #ui.card-open .inspector-panel {
+    bottom: 8px;
+    max-height: 52vh;
   }
 }
 
