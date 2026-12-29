@@ -4,6 +4,8 @@ import type { CrewMember } from '@/types';
 export class HumanFigure extends THREE.Group {
   private member: CrewMember;
   private nameSprite: THREE.Sprite;
+  private highlightRing: THREE.Mesh;
+  private labelScale = 1;
 
   constructor(member: CrewMember) {
     super();
@@ -40,6 +42,15 @@ export class HumanFigure extends THREE.Group {
     marker.position.y = 0.02;
     this.add(marker);
 
+    this.highlightRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.42, 0.54, 20),
+      new THREE.MeshBasicMaterial({ color: 0xf5c542, side: THREE.DoubleSide, transparent: true, opacity: 0.95 })
+    );
+    this.highlightRing.rotation.x = -Math.PI / 2;
+    this.highlightRing.position.y = 0.04;
+    this.highlightRing.visible = false;
+    this.add(this.highlightRing);
+
     this.nameSprite = this.createNameSprite();
     this.add(this.nameSprite);
   }
@@ -52,6 +63,7 @@ export class HumanFigure extends THREE.Group {
     this.remove(this.nameSprite);
     this.nameSprite = next;
     this.add(this.nameSprite);
+    this.setLabelScale(this.labelScale);
   }
 
   private createNameSprite(): THREE.Sprite {
@@ -77,6 +89,15 @@ export class HumanFigure extends THREE.Group {
     sprite.position.y = 1.55;
     sprite.scale.set(1.5, 0.375, 1);
     return sprite;
+  }
+
+  setLabelScale(scale: number): void {
+    this.labelScale = scale;
+    this.nameSprite.scale.set(1.5 * scale, 0.375 * scale, 1);
+  }
+
+  setHighlighted(highlighted: boolean): void {
+    this.highlightRing.visible = highlighted;
   }
 
   dispose(): void {

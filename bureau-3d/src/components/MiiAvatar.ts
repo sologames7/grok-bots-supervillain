@@ -24,6 +24,7 @@ export class MiiAvatar extends THREE.Group {
   private rightLeg: THREE.Mesh;
   private statusRing: THREE.Mesh;
   private nameSprite: THREE.Sprite;
+  private highlightRing: THREE.Mesh;
 
   private animState: MiiAnimationState = 'idle';
   private landingTime: number = 0;
@@ -42,6 +43,7 @@ export class MiiAvatar extends THREE.Group {
     this.leftLeg = this.createLeg(-0.12);
     this.rightLeg = this.createLeg(0.12);
     this.statusRing = this.createStatusRing();
+    this.highlightRing = this.createHighlightRing();
     this.nameSprite = this.createNameSprite();
 
     this.add(this.head);
@@ -51,6 +53,7 @@ export class MiiAvatar extends THREE.Group {
     this.add(this.leftLeg);
     this.add(this.rightLeg);
     this.add(this.statusRing);
+    this.add(this.highlightRing);
     this.add(this.nameSprite);
 
     this.setAnimationState(agent.status === 'archived' ? 'archived' : agent.status);
@@ -67,6 +70,25 @@ export class MiiAvatar extends THREE.Group {
       });
     });
     this.nameSprite.material.opacity = archived ? 0.45 : 1;
+  }
+
+  setLabelScale(scale: number): void {
+    this.nameSprite.scale.set(1.5 * scale, 0.375 * scale, 1);
+  }
+
+  setHighlighted(highlighted: boolean): void {
+    this.highlightRing.visible = highlighted;
+  }
+
+  private createHighlightRing(): THREE.Mesh {
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.42, 0.52, 20),
+      new THREE.MeshBasicMaterial({ color: 0x7ee7f2, side: THREE.DoubleSide, transparent: true, opacity: 0.95 })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.03;
+    ring.visible = false;
+    return ring;
   }
 
   private createHead(): THREE.Group {

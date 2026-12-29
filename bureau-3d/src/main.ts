@@ -38,10 +38,16 @@ async function main(): Promise<void> {
   let selectedCrewId: string | null = null;
 
   const flyHint = createFreeFlyHint(uiContainer);
-  const topBar = createTopBar(uiContainer, (mode) => {
-    scene.setCameraMode(mode);
-    flyHint.setVisible(mode === 'freefly');
-  });
+  const topBar = createTopBar(
+    uiContainer,
+    (mode) => {
+      scene.setCameraMode(mode);
+      flyHint.setVisible(mode === 'freefly');
+    },
+    (view) => {
+      scene.setView(view);
+    }
+  );
 
   createCameraControls(leftPanel, (preset: CameraPreset) => {
     scene.applyPreset(preset.name);
@@ -126,6 +132,48 @@ async function main(): Promise<void> {
     selectedCrewId = null;
     fleet.selectAgent(id);
   }
+
+  const reticle = document.createElement('div');
+  reticle.className = 'gamepad-reticle hidden';
+  reticle.setAttribute('aria-hidden', 'true');
+  uiContainer.appendChild(reticle);
+
+  function cycleFigure(direction: number): void {
+    const ids = [
+      ...fleet.agents.filter((agent) => agent.status !== 'archived').map((agent) => agent.id),
+      ...fleet.agents.filter((agent) => agent.status === 'archived').map((agent) => agent.id),
+      ...fleet.crew.map((member) => member.id),
+    ];
+    if (ids.length === 0) return;
+    const current = fleet.selectedAgent?.id ?? selectedCrewId;
+    const index = current ? ids.indexOf(current) : -1;
+    const next = ids[(index + direction + ids.length) % ids.length];
+    selectFigure(next);
+    updateUI();
+  }
+
+  scene.setGamepadHandlers({
+    onSelect: (id) => {
+      selectFigure(id);
+      updateUI();
+    },
+    onBack: () => {
+      fleet.selectAgent(null);
+      selectedCrewId = null;
+      updateUI();
+    },
+    onCycle: (direction) => cycleFigure(direction),
+    onToggleMode: () => {
+      const next = scene.getCameraMode() === 'orbit' ? 'freefly' : 'orbit';
+      scene.setCameraMode(next);
+      topBar.setCameraMode(next);
+      flyHint.setVisible(next === 'freefly');
+    },
+    onConnection: (connected) => {
+      topBar.setGamepadConnected(connected);
+      reticle.classList.toggle('hidden', !connected);
+    },
+  });
 
   scene.setClickHandler((id: string) => {
     selectFigure(id);

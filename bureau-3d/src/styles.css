@@ -59,8 +59,58 @@ html, body {
   pointer-events: none;
 }
 
-#ui > .freefly-hint {
+#ui > .freefly-hint,
+#ui > .gamepad-reticle {
   pointer-events: none;
+}
+
+.gamepad-pill {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(126, 231, 242, 0.16);
+  color: #7ee7f2;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.gamepad-pill.hidden,
+.gamepad-reticle.hidden {
+  display: none;
+}
+
+.gamepad-reticle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  border: 2px solid rgba(126, 231, 242, 0.9);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(7, 11, 18, 0.7);
+  z-index: 80;
+}
+
+.gamepad-reticle::before,
+.gamepad-reticle::after {
+  content: '';
+  position: absolute;
+  background: rgba(126, 231, 242, 0.9);
+}
+
+.gamepad-reticle::before {
+  left: 12px;
+  top: -6px;
+  width: 2px;
+  height: 36px;
+}
+
+.gamepad-reticle::after {
+  top: 12px;
+  left: -6px;
+  width: 36px;
+  height: 2px;
 }
 
 .top-bar {
@@ -396,25 +446,25 @@ html, body {
     flex-wrap: wrap;
   }
 
-  .top-bar-title { font-size: 12px; }
+  .top-bar-title { font-size: 12px; width: 100%; }
   .top-bar-stats { gap: 8px; flex-wrap: wrap; }
   .stat { font-size: 11px; }
   .quota-bar { width: 72px; }
+  .mode-btn { padding: 6px 10px; }
+  .gamepad-pill { font-size: 10px; }
 
-  .left-panel {
-    top: auto;
-    bottom: 12px;
-    left: 8px;
-    width: 132px;
-  }
+  .left-panel { display: none; }
 
   .right-panel {
-    top: 96px;
+    top: auto;
+    bottom: 8px;
+    left: 8px;
     right: 8px;
-    width: 148px;
+    width: auto;
   }
 
-  .fleet-list { max-height: 42vh; }
+  .fleet-panel { max-height: 24vh; }
+  .fleet-list { max-height: 18vh; }
   .file-controls, .visibility-panel { display: none; }
 }
 
@@ -442,7 +492,9 @@ html, body {
 @media (max-width: 720px) {
   .inspector-panel {
     width: calc(100vw - 16px);
-    bottom: 8px;
+    bottom: calc(24vh + 16px);
+    max-height: 38vh;
+    overflow: auto;
   }
 }
 

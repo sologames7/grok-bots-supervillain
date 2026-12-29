@@ -2,12 +2,16 @@ import type { BotAgent, CrewMember, FleetCounts, AggregateQuota, SceneNode, Came
 import { CAMERA_PRESETS, DEFAULT_MII, ZONE_COLORS } from '@/types';
 
 export type CameraMode = 'orbit' | 'freefly';
+export type SceneView = 'ship' | 'hq';
 
 export function createTopBar(
   container: HTMLElement,
-  onCameraModeChange?: (mode: CameraMode) => void
+  onCameraModeChange?: (mode: CameraMode) => void,
+  onViewChange?: (view: SceneView) => void
 ): {
   update: (counts: FleetCounts, quota: AggregateQuota, source?: 'neon' | 'example') => void;
+  setCameraMode: (mode: CameraMode) => void;
+  setGamepadConnected: (connected: boolean) => void;
 } {
   const bar = document.createElement('div');
   bar.className = 'top-bar';
@@ -17,6 +21,10 @@ export function createTopBar(
       <button type="button" class="mode-btn active" data-mode="orbit">Orbit</button>
       <button type="button" class="mode-btn" data-mode="freefly">Libre</button>
     </div>
+    <div class="camera-mode-toggle scene-view-toggle" role="group" aria-label="Scene view">
+      <button type="button" class="mode-btn active" data-view="ship">Bateau</button>
+      <button type="button" class="mode-btn" data-view="hq">QG</button>
+    </div>
     <div class="top-bar-stats">
       <span class="stat active"><span class="count">0</span> Active</span>
       <span class="stat idle"><span class="count">0</span> Idle</span>
@@ -25,16 +33,31 @@ export function createTopBar(
       <span class="stat crew"><span class="count">0</span> Crew</span>
       <span class="quota-bar"><div class="quota-fill"></div><span class="quota-text">0%</span></span>
       <span class="source-pill demo">Demo</span>
+      <span class="gamepad-pill hidden">Manette connectée</span>
     </div>
   `;
   container.appendChild(bar);
 
-  const modeButtons = bar.querySelectorAll('.mode-btn');
+  const modeButtons = bar.querySelectorAll('.camera-mode-toggle:not(.scene-view-toggle) .mode-btn');
+  const setCameraMode = (mode: CameraMode) => {
+    modeButtons.forEach((button) => {
+      button.classList.toggle('active', (button as HTMLElement).dataset.mode === mode);
+    });
+  };
   modeButtons.forEach((btn) => {
     btn.addEventListener('click', () => {
       const mode = (btn as HTMLElement).dataset.mode as CameraMode;
-      modeButtons.forEach((b) => b.classList.toggle('active', b === btn));
+      setCameraMode(mode);
       onCameraModeChange?.(mode);
+    });
+  });
+
+  const viewButtons = bar.querySelectorAll('.scene-view-toggle .mode-btn');
+  viewButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const view = (btn as HTMLElement).dataset.view as SceneView;
+      viewButtons.forEach((b) => b.classList.toggle('active', b === btn));
+      onViewChange?.(view);
     });
   });
 
@@ -46,8 +69,13 @@ export function createTopBar(
   const quotaFill = bar.querySelector('.quota-fill') as HTMLElement;
   const quotaText = bar.querySelector('.quota-text') as HTMLElement;
   const sourcePill = bar.querySelector('.source-pill') as HTMLElement;
+  const gamepadPill = bar.querySelector('.gamepad-pill') as HTMLElement;
 
   return {
+    setCameraMode,
+    setGamepadConnected(connected: boolean) {
+      gamepadPill.classList.toggle('hidden', !connected);
+    },
     update(counts: FleetCounts, quota: AggregateQuota, source: 'neon' | 'example' = 'example') {
       activeCount.textContent = String(counts.active);
       idleCount.textContent = String(counts.idle);

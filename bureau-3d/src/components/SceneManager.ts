@@ -8,8 +8,11 @@ import { parseSceneNodes, findStationPositions, getToggleableObjects } from '@/u
 import { MiiAvatar } from './MiiAvatar';
 import { HumanFigure } from './HumanFigure';
 import { FreeFlyControls } from './FreeFlyControls';
+import { ShipDeck } from './ShipDeck';
+import { GamepadInput } from './GamepadInput';
 
 export type CameraMode = 'orbit' | 'freefly';
+export type SceneView = 'ship' | 'hq';
 
 export class SceneManager {
   private container: HTMLElement;
@@ -31,7 +34,21 @@ export class SceneManager {
   private miiGroup: THREE.Group;
   private crewGroup: THREE.Group;
   private loadedModel: THREE.Group | null = null;
+  private ship: ShipDeck;
+  private view: SceneView = 'ship';
+  private lastAgents: BotAgent[] = [];
+  private lastCrew: CrewMember[] = [];
+  private userMovedCamera = false;
   private floorPlane: THREE.Plane;
+  private gamepad = new GamepadInput();
+  private highlightedId: string | null = null;
+  private gamepadConnected = false;
+
+  private onGamepadSelect: ((id: string) => void) | null = null;
+  private onGamepadBack: (() => void) | null = null;
+  private onGamepadCycle: ((direction: number) => void) | null = null;
+  private onGamepadToggleMode: (() => void) | null = null;
+  private onGamepadConnection: ((connected: boolean) => void) | null = null;
 
   private onNodeClick: ((id: string) => void) | null = null;
   private onNodeDoubleClick: ((id: string) => void) | null = null;
@@ -50,7 +67,8 @@ export class SceneManager {
   constructor(container: HTMLElement) {
     this.container = container;
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x2a2d38);
+    this.scene.background = new THREE.Color(0x070b12);
+    this.scene.fog = new THREE.Fog(0x070b12, 28, 70);
     this.floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
     this.camera = new THREE.PerspectiveCamera(
@@ -59,7 +77,7 @@ export class SceneManager {
       0.1,
       1000
     );
-    this.camera.position.set(13, 13, 15);
+    this.camera.position.set(9.5, 7.2, 13.5);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setSize(container.clientWidth, container.clientHeight);
@@ -69,17 +87,22 @@ export class SceneManager {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.95;
+    this.renderer.domElement.style.touchAction = 'none';
     container.appendChild(this.renderer.domElement);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.05;
     this.controls.minDistance = 2;
-    this.controls.maxDistance = 50;
+    this.controls.maxDistance = 80;
     this.controls.maxPolarAngle = Math.PI / 2.1;
     this.controls.screenSpacePanning = false;
-    this.controls.target.set(0, 0.5, 0);
+    this.controls.target.set(0, 0.9, 0);
+    this.controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
     this.controls.addEventListener('start', this.cancelCameraAnimation);
+    this.controls.addEventListener('start', () => {
+      this.userMovedCamera = true;
+    });
 
     this.freeFly = new FreeFlyControls(this.camera, this.renderer.domElement);
     this.freeFly.onUserInput = this.cancelCameraAnimation;
@@ -97,6 +120,9 @@ export class SceneManager {
     this.crewGroup.name = 'CrewGroup';
     this.scene.add(this.crewGroup);
 
+    this.ship = new ShipDeck();
+    this.scene.add(this.ship.group);
+
     const mobile = Math.min(window.innerWidth, window.innerHeight) < 500;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, mobile ? 1.25 : 1.75));
     if (mobile) {
@@ -106,7 +132,29 @@ export class SceneManager {
     this.setupEnvironment();
     this.setupLighting();
     this.setupEventListeners();
+    this.frameDefaultCamera();
     this.animate();
+  }
+
+  private frameDefaultCamera(): void {
+    const portrait = this.container.clientWidth < this.container.clientHeight;
+    if (this.view === 'ship') {
+      if (portrait) {
+        this.camera.position.set(0.4, 20, 26);
+        this.controls.target.set(0, 0.6, 1.2);
+      } else {
+        this.camera.position.set(12, 9.2, 17);
+        this.controls.target.set(0, 0.8, 0.6);
+      }
+    } else if (portrait) {
+      this.camera.position.set(10, 14, 16);
+      this.controls.target.set(0, 0.5, 0);
+    } else {
+      this.camera.position.set(13, 13, 15);
+      this.controls.target.set(0, 0.5, 0);
+    }
+    this.camera.lookAt(this.controls.target);
+    this.controls.update();
   }
 
   private setupEnvironment(): void {
@@ -162,6 +210,7 @@ export class SceneManager {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height);
+    if (!this.userMovedCamera) this.frameDefaultCamera();
   };
 
   private handlePointerDown = (event: PointerEvent): void => {
@@ -303,15 +352,22 @@ export class SceneManager {
     const dt = Math.min(this.clock.getDelta(), 0.05);
     const time = this.clock.elapsedTime;
 
+    this.pollGamepad(dt);
+
     if (this.cameraMode === 'orbit') {
       this.controls.update();
     } else {
       this.freeFly.update(dt);
     }
 
+    if (this.gamepadConnected) {
+      this.setHighlight(this.findNearestToCenter());
+    }
+
     this.miis.forEach((mii) => {
       mii.animate(time, dt);
     });
+    if (this.view === 'ship') this.ship.animate(time);
 
     this.renderer.render(this.scene, this.camera);
   };
@@ -340,6 +396,7 @@ export class SceneManager {
           embeddedLights.forEach((light) => light.parent?.remove(light));
 
           this.scene.add(this.loadedModel);
+          this.loadedModel.visible = this.view === 'hq';
           this.sceneNodes = parseSceneNodes(this.loadedModel);
           this.stationPositions = findStationPositions(this.loadedModel);
 
@@ -372,6 +429,7 @@ export class SceneManager {
   }
 
   updateMiis(agents: BotAgent[]): void {
+    this.lastAgents = agents;
     if (this.loadedModel) {
       this.stationPositions = findStationPositions(this.loadedModel, agents);
     }
@@ -379,6 +437,7 @@ export class SceneManager {
     const existingIds = new Set(this.miis.keys());
     let overflowIndex = 0;
     let archivedIndex = 0;
+    const roomIndex: Record<string, number> = { vision: 0, bureau: 0, pont: 0 };
 
     agents.forEach((agent) => {
       existingIds.delete(agent.id);
@@ -391,6 +450,17 @@ export class SceneManager {
       } else {
         mii.updateAgent(agent);
       }
+
+      if (this.view === 'ship') {
+        const room = this.ship.roomOf(agent);
+        const index = room === 'archived' ? archivedIndex++ : roomIndex[room]++;
+        const pos = this.ship.agentPosition(agent, index);
+        mii.position.set(pos[0], pos[1], pos[2]);
+        mii.setLabelScale(0.72);
+        return;
+      }
+
+      mii.setLabelScale(1);
 
       if (agent.status === 'archived') {
         mii.position.set(-7.4, 0, -3.2 + archivedIndex * 1.3);
@@ -412,6 +482,8 @@ export class SceneManager {
       }
     });
 
+    if (this.view === 'ship') this.ship.updateCards(agents);
+
     existingIds.forEach((id) => {
       const mii = this.miis.get(id);
       if (mii) {
@@ -423,6 +495,7 @@ export class SceneManager {
   }
 
   updateCrew(crew: CrewMember[]): void {
+    this.lastCrew = crew;
     const existingIds = new Set(this.humans.keys());
     crew.forEach((member, index) => {
       existingIds.delete(member.id);
@@ -434,9 +507,15 @@ export class SceneManager {
       } else {
         figure.updateMember(member);
       }
-      if (member.position) {
+      if (this.view === 'ship') {
+        const pos = this.ship.crewPosition(member, index);
+        figure.position.set(pos[0], pos[1], pos[2]);
+        figure.setLabelScale(0.78);
+      } else if (member.position) {
+        figure.setLabelScale(1);
         figure.position.set(member.position[0], member.position[1], member.position[2]);
       } else {
+        figure.setLabelScale(1);
         figure.position.set(2.4 + index * 1.1, 0, 5.6);
       }
     });
@@ -472,6 +551,15 @@ export class SceneManager {
   }
 
   applyPreset(presetName: string): void {
+    if (this.view === 'ship' && (presetName === 'Overview' || presetName === 'Reset')) {
+      this.userMovedCamera = false;
+      this.frameDefaultCamera();
+      return;
+    }
+    if (this.view === 'ship' && presetName === "God's-Eye") {
+      this.animateCameraTo(new THREE.Vector3(0, 24, 0.2), new THREE.Vector3(0, 0.4, 0.5));
+      return;
+    }
     const preset = CAMERA_PRESETS.find((p) => p.name === presetName);
     if (!preset) return;
 
@@ -552,6 +640,153 @@ export class SceneManager {
     return this.cameraMode;
   }
 
+  setView(view: SceneView): void {
+    if (view === this.view) return;
+    this.view = view;
+    this.ship.group.visible = view === 'ship';
+    if (this.loadedModel) this.loadedModel.visible = view === 'hq';
+    if (view === 'ship') {
+      this.scene.background = new THREE.Color(0x070b12);
+      this.scene.fog = new THREE.Fog(0x070b12, 28, 70);
+    } else {
+      this.scene.background = new THREE.Color(0x1a1d28);
+      this.scene.fog = null;
+    }
+    this.userMovedCamera = false;
+    this.frameDefaultCamera();
+    this.updateMiis(this.lastAgents);
+    this.updateCrew(this.lastCrew);
+  }
+
+  getView(): SceneView {
+    return this.view;
+  }
+
+  setGamepadHandlers(handlers: {
+    onSelect: (id: string) => void;
+    onBack: () => void;
+    onCycle: (direction: number) => void;
+    onToggleMode: () => void;
+    onConnection: (connected: boolean) => void;
+  }): void {
+    this.onGamepadSelect = handlers.onSelect;
+    this.onGamepadBack = handlers.onBack;
+    this.onGamepadCycle = handlers.onCycle;
+    this.onGamepadToggleMode = handlers.onToggleMode;
+    this.onGamepadConnection = handlers.onConnection;
+    this.gamepad.setConnectionHandler((connected) => {
+      this.gamepadConnected = connected;
+      if (!connected) this.setHighlight(null);
+      this.onGamepadConnection?.(connected);
+    });
+    const pad = this.gamepad.poll(0);
+    this.gamepadConnected = pad.connected;
+    this.onGamepadConnection?.(pad.connected);
+  }
+
+  findNearestToCenter(): string | null {
+    let bestId: string | null = null;
+    let bestDist = Infinity;
+    const projected = new THREE.Vector3();
+
+    const consider = (id: string, object: THREE.Object3D) => {
+      projected.copy(object.position);
+      projected.y += 0.8;
+      projected.project(this.camera);
+      if (projected.z < -1 || projected.z > 1) return;
+      const dist = projected.x * projected.x + projected.y * projected.y;
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestId = id;
+      }
+    };
+
+    this.miis.forEach((mii, id) => consider(id, mii));
+    this.humans.forEach((figure, id) => consider(id, figure));
+    return bestId;
+  }
+
+  private setHighlight(id: string | null): void {
+    if (this.highlightedId === id) return;
+    if (this.highlightedId) {
+      this.miis.get(this.highlightedId)?.setHighlighted(false);
+      this.humans.get(this.highlightedId)?.setHighlighted(false);
+    }
+    this.highlightedId = id;
+    if (!id) return;
+    this.miis.get(id)?.setHighlighted(true);
+    this.humans.get(id)?.setHighlighted(true);
+  }
+
+  private pollGamepad(dt: number): void {
+    const pad = this.gamepad.poll(dt);
+    if (!pad.connected) return;
+
+    const moving =
+      pad.moveX !== 0 || pad.moveY !== 0 || pad.lookX !== 0 || pad.lookY !== 0 || pad.lift !== 0;
+    if (moving) {
+      this.userMovedCamera = true;
+      this.cancelCameraAnimation();
+    }
+
+    if (this.cameraMode === 'freefly') {
+      this.freeFly.applyMove(-pad.moveY, pad.moveX, pad.lift, dt);
+      this.freeFly.applyLook(pad.lookX * 1.8 * dt, pad.lookY * 1.4 * dt);
+      if (this.view === 'ship' && this.camera.position.y < 1.55) {
+        this.camera.position.y = 1.55;
+      }
+    } else {
+      this.applyOrbitGamepad(pad.moveX, pad.moveY, pad.lookX, pad.lookY, pad.lift, dt);
+    }
+
+    if (pad.selectEdge) {
+      const id = this.findNearestToCenter();
+      if (id) this.onGamepadSelect?.(id);
+    }
+    if (pad.backEdge) this.onGamepadBack?.();
+    if (pad.cycleEdge) this.onGamepadCycle?.(pad.cycleEdge);
+    if (pad.toggleEdge) this.onGamepadToggleMode?.();
+  }
+
+  private applyOrbitGamepad(
+    moveX: number,
+    moveY: number,
+    lookX: number,
+    lookY: number,
+    lift: number,
+    dt: number
+  ): void {
+    const offset = this.camera.position.clone().sub(this.controls.target);
+    const spherical = new THREE.Spherical().setFromVector3(offset);
+    spherical.theta -= lookX * 1.6 * dt;
+    spherical.phi = THREE.MathUtils.clamp(
+      spherical.phi + lookY * 1.2 * dt,
+      0.12,
+      this.controls.maxPolarAngle
+    );
+    spherical.radius = THREE.MathUtils.clamp(
+      spherical.radius * (1 - lift * 1.4 * dt),
+      this.controls.minDistance,
+      this.controls.maxDistance
+    );
+    offset.setFromSpherical(spherical);
+
+    const forward = new THREE.Vector3();
+    this.camera.getWorldDirection(forward);
+    forward.y = 0;
+    if (forward.lengthSq() < 1e-6) forward.set(0, 0, -1);
+    else forward.normalize();
+    const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+    const pan = 10 * dt;
+    const shift = new THREE.Vector3()
+      .addScaledVector(right, moveX * pan)
+      .addScaledVector(forward, -moveY * pan);
+
+    this.controls.target.add(shift);
+    this.camera.position.copy(this.controls.target).add(offset).add(shift);
+    this.camera.lookAt(this.controls.target);
+  }
+
   setClickHandler(handler: (id: string) => void): void {
     this.onNodeClick = handler;
   }
@@ -579,12 +814,15 @@ export class SceneManager {
     this.renderer.domElement.removeEventListener('dblclick', this.handleDoubleClick);
     this.controls.removeEventListener('start', this.cancelCameraAnimation);
 
+    this.gamepad.dispose();
     this.freeFly.dispose();
     this.controls.dispose();
     this.renderer.dispose();
 
     this.miis.forEach((mii) => mii.dispose());
     this.humans.forEach((figure) => figure.dispose());
+    this.ship.dispose();
+    this.scene.remove(this.ship.group);
 
     if (this.loadedModel) {
       this.scene.remove(this.loadedModel);
