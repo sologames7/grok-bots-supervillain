@@ -1,0 +1,62 @@
+name: QG macOS
+
+on:
+  push:
+    paths:
+      - "apps/qg-mac/**"
+      - ".github/workflows/qg-mac.yml"
+  pull_request:
+    paths:
+      - "apps/qg-mac/**"
+      - ".github/workflows/qg-mac.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: apps/qg-mac
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        run: swift build -c release
+
+      - name: Test
+        run: swift test
+
+      - name: Assemble and ad-hoc sign QG.app
+        run: |
+          chmod +x Scripts/assemble-app.sh Scripts/make-gif.sh
+          ./Scripts/assemble-app.sh
+          codesign -dv --verbose=2 dist/QG.app
+          ditto -c -k --keepParent dist/QG.app dist/QG-macOS.zip
+
+      - name: Render demo snapshots and GIF
+        run: |
+          mkdir -p dist/snapshots
+          swift run -c release QGSnapshots dist/snapshots
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            brew install ffmpeg
+          fi
+          ./Scripts/make-gif.sh dist/snapshots dist/qg-demo.gif
+          ls -la dist dist/snapshots
+
+      - name: Upload QG-macOS.zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: QG-macOS.zip
+          path: apps/qg-mac/dist/QG-macOS.zip
+          if-no-files-found: error
+
+      - name: Upload demo GIF
+        uses: actions/upload-artifact@v4
+        with:
+          name: QG-demo-gif
+          path: |
+            apps/qg-mac/dist/qg-demo.gif
+            apps/qg-mac/dist/snapshots/*.png
+          if-no-files-found: error
