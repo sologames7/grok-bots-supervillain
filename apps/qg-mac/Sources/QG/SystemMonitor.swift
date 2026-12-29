@@ -3,6 +3,7 @@ import Foundation
 import Network
 import QGCore
 
+@MainActor
 final class SystemMonitor {
     private(set) var conditions = SystemConditions()
     var onChange: ((SystemConditions) -> Void)?
@@ -15,7 +16,7 @@ final class SystemMonitor {
     func start() {
         conditions.isLowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
         pathMonitor.pathUpdateHandler = { [weak self] path in
-            DispatchQueue.main.async {
+            Task { @MainActor in
                 self?.update { $0.isOffline = path.status != .satisfied }
             }
         }

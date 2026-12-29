@@ -6,20 +6,16 @@ import QGUI
 
 @main
 enum QGSnapshots {
-    static func main() {
+    static func main() async {
         let args = CommandLine.arguments
         let output = URL(fileURLWithPath: args.count > 1 ? args[1] : "Snapshots", isDirectory: true)
-        let app = NSApplication.shared
-        app.setActivationPolicy(.prohibited)
 
         do {
             try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
-            if Thread.isMainThread {
+            try await MainActor.run {
+                let app = NSApplication.shared
+                app.setActivationPolicy(.prohibited)
                 try renderAll(into: output)
-            } else {
-                try DispatchQueue.main.sync {
-                    try renderAll(into: output)
-                }
             }
             print("Wrote snapshots to \(output.path)")
         } catch {
@@ -28,6 +24,7 @@ enum QGSnapshots {
         }
     }
 
+    @MainActor
     static func renderAll(into directory: URL) throws {
         let now = ISO8601DateFormatter().date(from: "2026-06-15T10:00:00Z") ?? Date()
         for item in SnapshotScenes.files {
