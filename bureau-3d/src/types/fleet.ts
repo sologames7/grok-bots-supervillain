@@ -3,6 +3,25 @@ export type HairStyle = 'short' | 'spiky' | 'bob' | 'bald' | 'ponytail';
 export type Accessory = 'none' | 'glasses' | 'cap' | 'headset' | 'crown';
 export type Expression = 'happy' | 'focused' | 'chill' | 'alert';
 export type AgentRoom = 'vision' | 'bureau' | 'pont' | (string & {});
+export type PoleColor = 'violet' | 'blue' | 'orange' | 'cyan' | 'red' | 'yellow' | 'green';
+
+export const POLE_COLORS: Record<PoleColor, string> = {
+  violet: '#8b5cf6',
+  blue: '#3b82f6',
+  orange: '#f97316',
+  cyan: '#06b6d4',
+  red: '#ef4444',
+  yellow: '#eab308',
+  green: '#22c55e',
+};
+
+export function isPoleColor(value: unknown): value is PoleColor {
+  return typeof value === 'string' && value in POLE_COLORS;
+}
+
+export function poleHex(agent: Pick<BotAgent, 'color'>): string | null {
+  return isPoleColor(agent.color) ? POLE_COLORS[agent.color] : null;
+}
 
 export interface MiiAppearance {
   skinColor: string;
@@ -34,6 +53,8 @@ export interface BotAgent {
   usageShare?: number;
   group?: string;
   room?: AgentRoom;
+  pole?: string;
+  color?: PoleColor;
 }
 
 export interface CrewMember {
@@ -111,6 +132,8 @@ export function normalizeAgent(agent: BotAgent): BotAgent {
       used: Number.isFinite(used) ? used : 0,
       limit: Number.isFinite(limit) ? limit : 0,
     },
+    pole: typeof agent.pole === 'string' && agent.pole.trim() ? agent.pole.trim().slice(0, 48) : undefined,
+    color: isPoleColor(agent.color) ? agent.color : undefined,
   };
 }
 

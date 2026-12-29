@@ -8,7 +8,7 @@ import { getIdentity } from '../cursor/identity.ts';
 const { Pool } = pg;
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const PORT = Number(process.env.PORT) || 3001;
+const PORT = Number(process.env.PORT) || (process.env.NODE_ENV === 'production' ? 3000 : 3001);
 const FLEET_SYNC_TOKEN = process.env.FLEET_SYNC_TOKEN || '';
 const RAW_DB_URL = process.env.FLEET_DB_URL || process.env.DATABASE_URL || '';
 const MAX_MODEL_SIZE = 25 * 1024 * 1024;
@@ -24,6 +24,7 @@ const ACCESSORIES = new Set(['none', 'glasses', 'cap', 'headset', 'crown']);
 const EXPRESSIONS = new Set(['happy', 'focused', 'chill', 'alert']);
 const PATCH_FIELDS = new Set(['bio', 'position', 'mii', 'status']);
 const MII_FIELDS = new Set(['skinColor', 'shirtColor', 'hairStyle', 'hairColor', 'accessory', 'expression']);
+const POLE_COLORS = new Set(['violet', 'blue', 'orange', 'cyan', 'red', 'yellow', 'green']);
 const DEFAULT_MII: MiiAppearance = {
   skinColor: '#f5d0c5',
   shirtColor: '#4a90d9',
@@ -58,6 +59,8 @@ interface BotAgent {
   usageShare?: number;
   group?: string;
   room?: string;
+  pole?: string;
+  color?: string;
 }
 
 interface CrewMember {
@@ -114,6 +117,29 @@ function fleetSource(): 'neon' | 'example' {
   return dbPool ? 'neon' : 'example';
 }
 
+async function readCurrentFleet(
+  pool: pg.Pool
+): Promise<{ payload: FleetData; updated_at: Date } | null> {
+  const queries = [
+    `SELECT payload, updated_at FROM fleet_state WHERE id = 'current'`,
+    `SELECT payload, updated_at FROM grokbot.fleet_state WHERE id = 'current'`,
+    `SELECT payload, updated_at FROM public.fleet_state WHERE id = 'current'`,
+  ];
+
+  let newest: { payload: FleetData; updated_at: Date } | null = null;
+  for (const sql of queries) {
+    try {
+      const result = await pool.query<{ payload: FleetData; updated_at: Date }>(sql);
+      const row = result.rows[0];
+      if (!row) continue;
+      if (!newest || row.updated_at > newest.updated_at) newest = row;
+    } catch {
+      // A role may not see every schema. Keep the newest readable row.
+    }
+  }
+  return newest;
+}
+
 function normalizeAgent(agent: BotAgent): BotAgent {
   const used = agent.tokenQuota?.used;
   const limit = agent.tokenQuota?.limit;
@@ -130,6 +156,8 @@ function normalizeAgent(agent: BotAgent): BotAgent {
       used: Number.isFinite(used) ? used : 0,
       limit: Number.isFinite(limit) ? limit : 0,
     },
+    pole: typeof agent.pole === 'string' && agent.pole.trim() ? agent.pole.trim().slice(0, 48) : undefined,
+    color: typeof agent.color === 'string' && POLE_COLORS.has(agent.color) ? agent.color : undefined,
   };
 }
 
@@ -185,12 +213,10 @@ async function initDatabase(): Promise<void> {
 
       console.log('Database connected and table ensured');
 
-      const result = await pool.query<{ payload: FleetData; updated_at: Date }>(
-        `SELECT payload, updated_at FROM fleet_state WHERE id = 'current'`
-      );
-      if (result.rows.length > 0) {
-        fleetData = normalizeFleet(result.rows[0].payload);
-        lastDbUpdatedAt = result.rows[0].updated_at;
+      const row = await readCurrentFleet(pool);
+      if (row) {
+        fleetData = normalizeFleet(row.payload);
+        lastDbUpdatedAt = row.updated_at;
         console.log('Loaded fleet data from database');
       }
 
@@ -223,12 +249,10 @@ async function pollDatabase(): Promise<void> {
   }
 
   try {
-    const result = await dbPool.query<{ payload: FleetData; updated_at: Date }>(
-      `SELECT payload, updated_at FROM fleet_state WHERE id = 'current'`
-    );
+    const row = await readCurrentFleet(dbPool);
 
-    if (result.rows.length > 0) {
-      const { payload, updated_at } = result.rows[0];
+    if (row) {
+      const { payload, updated_at } = row;
 
       if (!lastDbUpdatedAt || updated_at > lastDbUpdatedAt) {
         lastDbUpdatedAt = updated_at;

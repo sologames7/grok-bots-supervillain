@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { BotAgent, CrewMember } from '@/types';
+import { poleHex } from '@/types';
 
 export type ShipRoom = 'vision' | 'bureau' | 'pont';
 
@@ -53,7 +54,7 @@ function labelSprite(text: string, color: string): THREE.Sprite {
   return sprite;
 }
 
-function cardSprite(title: string, body: string): THREE.Sprite {
+function cardSprite(title: string, body: string, accent = '#c9842a'): THREE.Sprite {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 192;
@@ -62,10 +63,10 @@ function cardSprite(title: string, body: string): THREE.Sprite {
   ctx.beginPath();
   ctx.roundRect(6, 6, 500, 180, 14);
   ctx.fill();
-  ctx.strokeStyle = '#c9842a';
+  ctx.strokeStyle = accent;
   ctx.lineWidth = 4;
   ctx.stroke();
-  ctx.fillStyle = '#e7c27a';
+  ctx.fillStyle = accent;
   ctx.font = 'bold 28px Inter, sans-serif';
   ctx.textAlign = 'left';
   ctx.fillText(title.slice(0, 28), 24, 46, 460);
@@ -237,7 +238,7 @@ export class ShipDeck {
     const bureau = agents.filter((agent) => agent.status !== 'archived' && agent.room === 'bureau');
     bureau.slice(0, 4).forEach((agent, index) => {
       const task = agent.currentTask || agent.lastThought || agent.activity || '';
-      const card = cardSprite(agent.label, task);
+      const card = cardSprite(agent.label, task, poleHex(agent) || '#c9842a');
       card.position.set(-1.5, 2.15 + index * 0.15, 2.5 + index * 0.35);
       this.cards.add(card);
     });

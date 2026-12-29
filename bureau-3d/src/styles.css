@@ -259,9 +259,48 @@ html, body {
   color: #f59e0b;
 }
 
+.pole-legend {
+  position: absolute;
+  top: 100px;
+  left: 12px;
+  right: 12px;
+  z-index: 4;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 4px 0;
+  scrollbar-width: none;
+  pointer-events: none;
+}
+
+.pole-legend[hidden] {
+  display: none;
+}
+
+.pole-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(15, 15, 26, 0.82);
+  border: 1px solid var(--border);
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pole-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
 .left-panel {
   position: absolute;
-  top: 60px;
+  top: 92px;
   left: 12px;
   display: flex;
   flex-direction: column;
@@ -271,7 +310,7 @@ html, body {
 
 .right-panel {
   position: absolute;
-  top: 60px;
+  top: 92px;
   right: 12px;
   display: flex;
   flex-direction: column;
@@ -454,6 +493,13 @@ html, body {
   .gamepad-pill { font-size: 10px; }
 
   .left-panel { display: none; }
+
+  .pole-legend {
+    top: 128px;
+    left: 8px;
+    right: 8px;
+    z-index: 4;
+  }
 
   .right-panel {
     top: auto;

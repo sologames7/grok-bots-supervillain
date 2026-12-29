@@ -99,7 +99,7 @@ The sync server watches this file and broadcasts updates via SSE.
 
 ## Vercel Deployment
 
-Push to GitHub and import the repo in Vercel. The `vercel.json` configures everything automatically. The API routes fall back to static `fleet.example.json` data.
+The published app reads the live fleet from Neon through `/api/fleet` and `/api/health`. `public/data/fleet.example.json` is only the local demo fallback.
 
 ## Project Structure
 

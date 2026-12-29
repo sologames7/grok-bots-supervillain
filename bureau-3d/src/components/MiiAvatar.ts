@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { BotAgent, MiiAppearance, BotStatus } from '@/types';
-import { DEFAULT_MII, ZONE_COLORS } from '@/types';
+import { DEFAULT_MII, ZONE_COLORS, poleHex } from '@/types';
 
 const STATUS_COLORS: Record<BotStatus, number> = {
   active: 0x22c55e,
@@ -32,7 +32,7 @@ export class MiiAvatar extends THREE.Group {
   constructor(agent: BotAgent) {
     super();
     this.agent = agent;
-    this.mii = agent.mii || { ...DEFAULT_MII, shirtColor: ZONE_COLORS[agent.zone] || DEFAULT_MII.shirtColor };
+    this.mii = this.resolveAppearance(agent);
     this.name = `Mii_${agent.id}`;
     this.userData.agentId = agent.id;
 
@@ -316,7 +316,7 @@ export class MiiAvatar extends THREE.Group {
   private createStatusRing(): THREE.Mesh {
     const ringGeo = new THREE.RingGeometry(0.35, 0.42, 32);
     const ringMat = new THREE.MeshBasicMaterial({
-      color: STATUS_COLORS[this.agent.status],
+      color: this.markerColor(),
       transparent: true,
       opacity: 0.7,
       side: THREE.DoubleSide,
@@ -332,33 +332,7 @@ export class MiiAvatar extends THREE.Group {
     canvas.width = 256;
     canvas.height = 64;
     const ctx = canvas.getContext('2d')!;
-
-    ctx.fillStyle = 'rgba(30, 32, 42, 0.9)';
-    ctx.beginPath();
-    ctx.roundRect(0, 0, canvas.width, canvas.height, 12);
-    ctx.fill();
-
-    const statusColor = {
-      active: '#22c55e',
-      idle: '#3b82f6',
-      blocked: '#ef4444',
-      offline: '#6b7280',
-      archived: '#4b5563',
-    }[this.agent.status] || '#6b7280';
-
-    ctx.fillStyle = statusColor;
-    ctx.shadowColor = statusColor;
-    ctx.shadowBlur = 8;
-    ctx.beginPath();
-    ctx.arc(24, 32, 10, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.shadowBlur = 0;
-
-    ctx.fillStyle = '#e8e8f0';
-    ctx.font = 'bold 28px Inter, sans-serif';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(this.agent.label, 44, 32);
+    this.paintName(ctx, canvas);
 
     const texture = new THREE.CanvasTexture(canvas);
     const material = new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false });
@@ -470,41 +444,50 @@ export class MiiAvatar extends THREE.Group {
       this.setAnimationState(agent.status === 'archived' ? 'archived' : agent.status);
     }
 
-    const statusColor = STATUS_COLORS[agent.status] ?? STATUS_COLORS.offline;
-    (this.statusRing.material as THREE.MeshBasicMaterial).color.setHex(statusColor);
+    (this.statusRing.material as THREE.MeshBasicMaterial).color.set(this.markerColor());
 
     this.updateNameSprite();
     this.applyArchivedLook(agent.status === 'archived');
 
-    const nextMii = agent.mii;
+    const nextMii = this.resolveAppearance(agent);
     if (
-      nextMii &&
-      (nextMii.skinColor !== this.mii.skinColor ||
-        nextMii.shirtColor !== this.mii.shirtColor ||
-        nextMii.hairStyle !== this.mii.hairStyle ||
-        nextMii.hairColor !== this.mii.hairColor ||
-        nextMii.accessory !== this.mii.accessory ||
-        nextMii.expression !== this.mii.expression)
+      nextMii.skinColor !== this.mii.skinColor ||
+      nextMii.shirtColor !== this.mii.shirtColor ||
+      nextMii.hairStyle !== this.mii.hairStyle ||
+      nextMii.hairColor !== this.mii.hairColor ||
+      nextMii.accessory !== this.mii.accessory ||
+      nextMii.expression !== this.mii.expression
     ) {
       this.updateAppearance(nextMii);
     }
   }
 
-  private updateNameSprite(): void {
-    const oldTexture = (this.nameSprite.material as THREE.SpriteMaterial).map;
-    oldTexture?.dispose();
+  private resolveAppearance(agent: BotAgent): MiiAppearance {
+    const base = agent.mii || { ...DEFAULT_MII, shirtColor: ZONE_COLORS[agent.zone] || DEFAULT_MII.shirtColor };
+    const pole = poleHex(agent);
+    return pole ? { ...base, shirtColor: pole } : base;
+  }
 
-    const canvas = document.createElement('canvas');
-    canvas.width = 256;
-    canvas.height = 64;
-    const ctx = canvas.getContext('2d')!;
+  private markerColor(): string {
+    return poleHex(this.agent) || `#${(STATUS_COLORS[this.agent.status] ?? STATUS_COLORS.offline).toString(16).padStart(6, '0')}`;
+  }
 
+  private paintName(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement): void {
+    const pole = poleHex(this.agent);
     ctx.fillStyle = 'rgba(30, 32, 42, 0.9)';
     ctx.beginPath();
     ctx.roundRect(0, 0, canvas.width, canvas.height, 12);
     ctx.fill();
 
-    const statusColor = {
+    if (pole) {
+      ctx.strokeStyle = pole;
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.roundRect(3, 3, canvas.width - 6, canvas.height - 6, 10);
+      ctx.stroke();
+    }
+
+    const statusColor = pole || {
       active: '#22c55e',
       idle: '#3b82f6',
       blocked: '#ef4444',
@@ -520,11 +503,23 @@ export class MiiAvatar extends THREE.Group {
     ctx.fill();
     ctx.shadowBlur = 0;
 
-    ctx.fillStyle = '#e8e8f0';
+    ctx.fillStyle = pole || '#e8e8f0';
     ctx.font = 'bold 28px Inter, sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(this.agent.label, 44, 32);
+    ctx.fillText(this.agent.label, 44, 32, 200);
+  }
+
+  private updateNameSprite(): void {
+    const oldTexture = (this.nameSprite.material as THREE.SpriteMaterial).map;
+    oldTexture?.dispose();
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 64;
+    const ctx = canvas.getContext('2d')!;
+
+    this.paintName(ctx, canvas);
 
     const texture = new THREE.CanvasTexture(canvas);
     (this.nameSprite.material as THREE.SpriteMaterial).map = texture;

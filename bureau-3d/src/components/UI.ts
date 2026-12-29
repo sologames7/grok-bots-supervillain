@@ -1,5 +1,5 @@
 import type { BotAgent, CrewMember, FleetCounts, AggregateQuota, SceneNode, CameraPreset, MiiAppearance, HairStyle, Accessory, Expression } from '@/types';
-import { CAMERA_PRESETS, DEFAULT_MII, ZONE_COLORS } from '@/types';
+import { CAMERA_PRESETS, DEFAULT_MII, ZONE_COLORS, POLE_COLORS, isPoleColor } from '@/types';
 
 export type CameraMode = 'orbit' | 'freefly';
 export type SceneView = 'ship' | 'hq';
@@ -241,6 +241,38 @@ export function createVisibilityPanel(
   container.appendChild(panel);
 
   return { update };
+}
+
+export function createPoleLegend(container: HTMLElement): {
+  update: (agents: BotAgent[]) => void;
+} {
+  const legend = document.createElement('div');
+  legend.className = 'pole-legend';
+  legend.setAttribute('aria-label', 'Pôles');
+  container.appendChild(legend);
+
+  return {
+    update(agents: BotAgent[]) {
+      const seen = new Map<string, string>();
+      for (const agent of agents) {
+        if (!agent.pole || !isPoleColor(agent.color) || seen.has(agent.pole)) continue;
+        seen.set(agent.pole, POLE_COLORS[agent.color]);
+      }
+      legend.replaceChildren();
+      legend.hidden = seen.size === 0;
+      for (const [pole, color] of seen) {
+        const item = document.createElement('span');
+        item.className = 'pole-chip';
+        const swatch = document.createElement('span');
+        swatch.className = 'pole-swatch';
+        swatch.style.background = color;
+        const name = document.createElement('span');
+        name.textContent = pole;
+        item.append(swatch, name);
+        legend.appendChild(item);
+      }
+    },
+  };
 }
 
 export function createFleetList(

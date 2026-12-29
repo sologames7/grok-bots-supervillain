@@ -39,8 +39,8 @@ export function createFleetStore(): UseFleetReturn {
     source = normalized.source ?? 'example';
   };
 
-  const refresh = async () => {
-    isLoading = true;
+  const refresh = async (silent = false) => {
+    if (!silent) isLoading = true;
     try {
       const data = await fetchFleetData();
       applyFleetData(data);
@@ -90,6 +90,10 @@ export function createFleetStore(): UseFleetReturn {
   if (!eventSource) {
     refresh();
   }
+
+  setInterval(() => {
+    void refresh(true);
+  }, 5000);
 
   return {
     get agents() {

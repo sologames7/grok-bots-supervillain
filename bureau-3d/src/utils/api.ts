@@ -6,13 +6,17 @@ const FALLBACK_FLEET_URL = '/data/fleet.example.json';
 
 export async function fetchFleetData(): Promise<FleetData> {
   try {
-    const response = await fetch(FLEET_API_URL);
+    const response = await fetch(FLEET_API_URL, { cache: 'no-store' });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    return await response.json();
+    const contentType = response.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) throw new Error('Fleet API returned a non-JSON response');
+    const data = await response.json();
+    if (!data || !Array.isArray(data.agents)) throw new Error('Fleet API returned an invalid payload');
+    return data;
   } catch (error) {
     console.warn('Fleet API unavailable, using static fallback');
     try {
-      const fallbackResponse = await fetch(FALLBACK_FLEET_URL);
+      const fallbackResponse = await fetch(FALLBACK_FLEET_URL, { cache: 'no-store' });
       const data = await fallbackResponse.json();
       return { ...data, crew: data.crew ?? [], source: 'example' };
     } catch {

@@ -7,6 +7,7 @@ import {
   createVisibilityPanel,
   createFleetList,
   createInspectorPanel,
+  createPoleLegend,
 } from './components/UI';
 import { createFleetStore } from './hooks/useFleet';
 import { getModelUrl, getFallbackModelUrl, updateAgent } from './utils/api';
@@ -82,6 +83,8 @@ async function main(): Promise<void> {
       }
     }
   );
+
+  const poleLegend = createPoleLegend(uiContainer);
 
   const fleetList = createFleetList(
     rightPanel,
@@ -198,6 +201,7 @@ async function main(): Promise<void> {
 
   function updateUI(): void {
     topBar.update(fleet.counts, fleet.aggregateQuota, fleet.source);
+    poleLegend.update(fleet.agents);
     fleetList.update(fleet.agents, fleet.selectedAgent?.id ?? selectedCrewId, fleet.crew);
     scene.updateMiis(fleet.agents);
     scene.updateCrew(fleet.crew);
