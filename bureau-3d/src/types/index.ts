@@ -12,5 +12,6 @@ export {
   bioBaseLines,
   bioExploits,
   teamExploitCount,
+  isFreshBot,
 } from './fleet';
 export type { PoleColor, AgentBio, AgentExploit } from './fleet';

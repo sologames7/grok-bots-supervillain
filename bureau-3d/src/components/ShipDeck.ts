@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { BotAgent, CrewMember } from '@/types';
 import { poleHex } from '@/types';
+import { RaftModules } from './RaftModules';
 
 export type ShipRoom = 'vision' | 'bureau' | 'pont';
 
@@ -87,12 +88,14 @@ export class ShipDeck {
   readonly group = new THREE.Group();
   private cards = new THREE.Group();
   private holo: THREE.Mesh[] = [];
+  private raft = new RaftModules();
 
   constructor() {
     this.group.name = 'ShipDeck';
     this.cards.name = 'BureauCards';
     this.build();
     this.group.add(this.cards);
+    this.group.add(this.raft.group);
   }
 
   private build(): void {
@@ -190,6 +193,19 @@ export class ShipDeck {
       material.opacity = 0.12 + Math.sin(time * 1.4 + index) * 0.06;
       panel.position.y = 1.7 + Math.sin(time * 0.8 + index) * 0.06;
     });
+    this.raft.animate(time);
+  }
+
+  syncFleet(agents: BotAgent[]): void {
+    this.raft.sync(agents);
+  }
+
+  cradlePosition(): [number, number, number] {
+    return this.raft.cradlePosition();
+  }
+
+  pulseCradle(): void {
+    this.raft.pulseCradle();
   }
 
   roomOf(agent: BotAgent): ShipRoom | 'archived' {
@@ -207,6 +223,8 @@ export class ShipDeck {
     if (room === 'archived') {
       return [3.1, 0.66, 8.1 + indexInRoom * 1.05];
     }
+    const station = this.raft.stationOf(agent.id);
+    if (station) return station;
     if (room === 'vision') {
       const col = indexInRoom % 3;
       const row = Math.floor(indexInRoom / 3);
@@ -245,6 +263,7 @@ export class ShipDeck {
   }
 
   dispose(): void {
+    this.raft.dispose();
     this.group.traverse((child) => {
       if (child instanceof THREE.Mesh) {
         child.geometry.dispose();

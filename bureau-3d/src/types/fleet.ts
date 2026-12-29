@@ -88,6 +88,9 @@ export interface BotAgent {
   room?: AgentRoom;
   pole?: string;
   color?: PoleColor;
+  cradle?: boolean;
+  isNew?: boolean;
+  createdAt?: string;
 }
 
 export interface CrewMember {
@@ -147,6 +150,13 @@ export function isArchived(agent: Pick<BotAgent, 'status'>): boolean {
   return agent.status === 'archived';
 }
 
+export function isFreshBot(agent: Pick<BotAgent, 'isNew' | 'createdAt'>, now = Date.now()): boolean {
+  if (agent.isNew === true) return true;
+  if (typeof agent.createdAt !== 'string' || !agent.createdAt) return false;
+  const created = Date.parse(agent.createdAt);
+  return Number.isFinite(created) && now - created >= 0 && now - created < 24 * 60 * 60 * 1000;
+}
+
 export function normalizeAgent(agent: BotAgent): BotAgent {
   const used = agent.tokenQuota?.used;
   const limit = agent.tokenQuota?.limit;
@@ -169,6 +179,9 @@ export function normalizeAgent(agent: BotAgent): BotAgent {
     color: isPoleColor(agent.color) ? agent.color : undefined,
     about: typeof agent.about === 'string' && agent.about.trim() ? agent.about.trim().slice(0, 400) : undefined,
     bio: normalizeBio(agent.bio),
+    cradle: agent.cradle === true ? true : undefined,
+    isNew: agent.isNew === true ? true : undefined,
+    createdAt: typeof agent.createdAt === 'string' && agent.createdAt.trim() ? agent.createdAt.trim().slice(0, 40) : undefined,
   };
 }
 

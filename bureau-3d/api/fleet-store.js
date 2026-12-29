@@ -43,6 +43,9 @@ function normalizeAgent(agent) {
     color: typeof agent?.color === 'string' && POLE_COLORS.has(agent.color) ? agent.color : undefined,
     about: typeof agent?.about === 'string' && agent.about.trim() ? agent.about.trim().slice(0, 400) : undefined,
     bio: normalizeBio(agent?.bio),
+    cradle: agent?.cradle === true ? true : undefined,
+    isNew: agent?.isNew === true ? true : undefined,
+    createdAt: typeof agent?.createdAt === 'string' && agent.createdAt.trim() ? agent.createdAt.trim().slice(0, 40) : undefined,
   };
 }
 

@@ -101,6 +101,8 @@ The sync server watches this file and broadcasts updates via SSE.
 
 The published app reads the live fleet from Neon through `/api/fleet` and `/api/health`. `public/data/fleet.example.json` is only the local demo fallback.
 
+On the ship view, each pole is a raft module of instanced planks. Every non-archived bot of that pole gets a post, and the module grows when the pole gains a bot. Optional fields: `cradle: true` marks the bot that receives new bots, `isNew: true` or `createdAt` within 24 hours makes a bot appear on the cradle before walking to its module. Archived bots stay off the modules. Crew stays on the central deck.
+
 ## Project Structure
 
 ```

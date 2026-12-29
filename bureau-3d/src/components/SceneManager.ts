@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { SceneNode, StationPosition, BotAgent, CrewMember } from '@/types';
-import { CAMERA_PRESETS, generateDynamicPosition } from '@/types';
+import { CAMERA_PRESETS, generateDynamicPosition, isFreshBot } from '@/types';
 import { parseSceneNodes, findStationPositions, getToggleableObjects } from '@/utils/sceneParser';
 import { MiiAvatar } from './MiiAvatar';
 import { HumanFigure } from './HumanFigure';
@@ -55,6 +55,8 @@ export class SceneManager {
   private onAgentMove: ((id: string, position: [number, number, number]) => void) | null = null;
   private animationId: number = 0;
   private cameraAnimId: number = 0;
+  private spawns = new Map<string, { started: number; from: THREE.Vector3; to: THREE.Vector3 }>();
+  private settledSpawns = new Set<string>();
 
   private isDragging: boolean = false;
   private draggedMii: MiiAvatar | null = null;
@@ -68,7 +70,7 @@ export class SceneManager {
     this.container = container;
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x070b12);
-    this.scene.fog = new THREE.Fog(0x070b12, 28, 70);
+    this.scene.fog = new THREE.Fog(0x070b12, 42, 96);
     this.floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
     this.camera = new THREE.PerspectiveCamera(
@@ -140,11 +142,11 @@ export class SceneManager {
     const portrait = this.container.clientWidth < this.container.clientHeight;
     if (this.view === 'ship') {
       if (portrait) {
-        this.camera.position.set(0.4, 20, 26);
-        this.controls.target.set(0, 0.6, 1.2);
+        this.camera.position.set(0.2, 24, 30);
+        this.controls.target.set(0, 0.5, 1.5);
       } else {
-        this.camera.position.set(12, 9.2, 17);
-        this.controls.target.set(0, 0.8, 0.6);
+        this.camera.position.set(16, 12, 22);
+        this.controls.target.set(0, 0.7, 1.2);
       }
     } else if (portrait) {
       this.camera.position.set(10, 14, 16);
@@ -367,6 +369,7 @@ export class SceneManager {
     this.miis.forEach((mii) => {
       mii.animate(time, dt);
     });
+    this.advanceSpawns();
     if (this.view === 'ship') this.ship.animate(time);
 
     this.renderer.render(this.scene, this.camera);
@@ -438,6 +441,7 @@ export class SceneManager {
     let overflowIndex = 0;
     let archivedIndex = 0;
     const roomIndex: Record<string, number> = { vision: 0, bureau: 0, pont: 0 };
+    if (this.view === 'ship') this.ship.syncFleet(agents);
 
     agents.forEach((agent) => {
       existingIds.delete(agent.id);
@@ -455,7 +459,7 @@ export class SceneManager {
         const room = this.ship.roomOf(agent);
         const index = room === 'archived' ? archivedIndex++ : roomIndex[room]++;
         const pos = this.ship.agentPosition(agent, index);
-        mii.position.set(pos[0], pos[1], pos[2]);
+        this.placeShipMii(mii, agent, pos);
         mii.setLabelScale(0.72);
         return;
       }
@@ -491,7 +495,58 @@ export class SceneManager {
         this.miiGroup.remove(mii);
         this.miis.delete(id);
       }
+      this.spawns.delete(id);
+      this.settledSpawns.delete(id);
     });
+  }
+
+  private placeShipMii(mii: MiiAvatar, agent: BotAgent, pos: [number, number, number]): void {
+    const target = new THREE.Vector3(pos[0], pos[1], pos[2]);
+    if (agent.status !== 'archived' && isFreshBot(agent) && !this.settledSpawns.has(agent.id)) {
+      const existing = this.spawns.get(agent.id);
+      if (!existing) {
+        const cradle = this.ship.cradlePosition();
+        this.spawns.set(agent.id, {
+          started: performance.now(),
+          from: new THREE.Vector3(cradle[0], cradle[1], cradle[2]),
+          to: target,
+        });
+        this.ship.pulseCradle();
+        mii.position.set(cradle[0], cradle[1], cradle[2]);
+        return;
+      }
+      existing.to.copy(target);
+      return;
+    }
+    this.spawns.delete(agent.id);
+    mii.position.copy(target);
+  }
+
+  private advanceSpawns(): void {
+    if (this.spawns.size === 0) return;
+    const now = performance.now();
+    for (const [id, spawn] of this.spawns) {
+      const mii = this.miis.get(id);
+      if (!mii) {
+        this.spawns.delete(id);
+        continue;
+      }
+      const t = Math.min(1, (now - spawn.started) / 1600);
+      if (t < 0.28) {
+        mii.position.copy(spawn.from);
+        mii.position.y = spawn.from.y + Math.sin((t / 0.28) * Math.PI) * 0.35;
+        continue;
+      }
+      const travel = (t - 0.28) / 0.72;
+      const eased = 1 - Math.pow(1 - travel, 3);
+      mii.position.lerpVectors(spawn.from, spawn.to, eased);
+      mii.position.y += Math.sin(travel * Math.PI) * 0.28;
+      if (t >= 1) {
+        mii.position.copy(spawn.to);
+        this.spawns.delete(id);
+        this.settledSpawns.add(id);
+      }
+    }
   }
 
   updateCrew(crew: CrewMember[]): void {
@@ -557,7 +612,7 @@ export class SceneManager {
       return;
     }
     if (this.view === 'ship' && presetName === "God's-Eye") {
-      this.animateCameraTo(new THREE.Vector3(0, 24, 0.2), new THREE.Vector3(0, 0.4, 0.5));
+      this.animateCameraTo(new THREE.Vector3(0, 32, 0.2), new THREE.Vector3(0, 0.4, 1.2));
       return;
     }
     const preset = CAMERA_PRESETS.find((p) => p.name === presetName);
@@ -647,7 +702,7 @@ export class SceneManager {
     if (this.loadedModel) this.loadedModel.visible = view === 'hq';
     if (view === 'ship') {
       this.scene.background = new THREE.Color(0x070b12);
-      this.scene.fog = new THREE.Fog(0x070b12, 28, 70);
+      this.scene.fog = new THREE.Fog(0x070b12, 42, 96);
     } else {
       this.scene.background = new THREE.Color(0x1a1d28);
       this.scene.fog = null;

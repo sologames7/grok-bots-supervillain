@@ -35,9 +35,10 @@
         "accessory": "headset",
         "expression": "focused"
       },
-      "pole": "Workshop",
+      "pole": "Atelier",
       "color": "violet",
-      "about": "Keep the deck coordinated"
+      "about": "Keep the deck coordinated",
+      "cradle": true
     },
     {
       "id": "Bot_01",
@@ -77,8 +78,8 @@
         "accessory": "none",
         "expression": "happy"
       },
-      "pole": "Watch",
-      "color": "blue",
+      "pole": "Atelier",
+      "color": "violet",
       "about": "Watch the incoming signals"
     },
     {
@@ -108,8 +109,8 @@
         "accessory": "glasses",
         "expression": "chill"
       },
-      "pole": "Relay",
-      "color": "orange",
+      "pole": "Veille",
+      "color": "blue",
       "about": "Relay status between rooms"
     },
     {
@@ -144,8 +145,8 @@
         "accessory": "none",
         "expression": "focused"
       },
-      "pole": "Desk",
-      "color": "cyan",
+      "pole": "Relais",
+      "color": "orange",
       "about": "Hold the desk while the crew sails"
     },
     {
@@ -184,8 +185,8 @@
         "accessory": "cap",
         "expression": "alert"
       },
-      "pole": "Workshop",
-      "color": "red",
+      "pole": "Atelier",
+      "color": "violet",
       "about": "Keep the deck coordinated"
     },
     {
@@ -215,8 +216,8 @@
         "accessory": "headset",
         "expression": "focused"
       },
-      "pole": "Watch",
-      "color": "yellow",
+      "pole": "Veille",
+      "color": "blue",
       "about": "Watch the incoming signals"
     },
     {
@@ -251,8 +252,8 @@
         "accessory": "none",
         "expression": "happy"
       },
-      "pole": "Relay",
-      "color": "green",
+      "pole": "Relais",
+      "color": "orange",
       "about": "Relay status between rooms"
     },
     {
@@ -291,8 +292,8 @@
         "accessory": "crown",
         "expression": "chill"
       },
-      "pole": "Desk",
-      "color": "violet",
+      "pole": "Relais",
+      "color": "orange",
       "about": "Hold the desk while the crew sails"
     },
     {
@@ -322,8 +323,8 @@
         "accessory": "glasses",
         "expression": "focused"
       },
-      "pole": "Workshop",
-      "color": "blue",
+      "pole": "Atelier",
+      "color": "violet",
       "about": "Keep the deck coordinated"
     },
     {
@@ -358,8 +359,8 @@
         "accessory": "none",
         "expression": "happy"
       },
-      "pole": "Watch",
-      "color": "orange",
+      "pole": "Veille",
+      "color": "blue",
       "about": "Watch the incoming signals"
     },
     {
@@ -398,8 +399,8 @@
         "accessory": "headset",
         "expression": "focused"
       },
-      "pole": "Relay",
-      "color": "cyan",
+      "pole": "Relais",
+      "color": "orange",
       "about": "Relay status between rooms"
     },
     {
@@ -429,8 +430,8 @@
         "accessory": "glasses",
         "expression": "alert"
       },
-      "pole": "Desk",
-      "color": "red",
+      "pole": "Relais",
+      "color": "orange",
       "about": "Hold the desk while the crew sails"
     },
     {
@@ -465,8 +466,8 @@
         "accessory": "none",
         "expression": "focused"
       },
-      "pole": "Workshop",
-      "color": "yellow",
+      "pole": "Atelier",
+      "color": "violet",
       "about": "Keep the deck coordinated"
     },
     {
@@ -505,8 +506,8 @@
         "accessory": "cap",
         "expression": "chill"
       },
-      "pole": "Watch",
-      "color": "green",
+      "pole": "Veille",
+      "color": "blue",
       "about": "Watch the incoming signals"
     },
     {
@@ -536,8 +537,8 @@
         "accessory": "glasses",
         "expression": "focused"
       },
-      "pole": "Relay",
-      "color": "violet",
+      "pole": "Relais",
+      "color": "orange",
       "about": "Relay status between rooms"
     },
     {
@@ -572,7 +573,7 @@
         "accessory": "headset",
         "expression": "focused"
       },
-      "pole": "Desk",
+      "pole": "Veille",
       "color": "blue",
       "about": "Hold the desk while the crew sails"
     },
@@ -613,8 +614,8 @@
         "accessory": "crown",
         "expression": "happy"
       },
-      "pole": "Workshop",
-      "color": "orange",
+      "pole": "Atelier",
+      "color": "violet",
       "about": "Keep the deck coordinated"
     }
   ],
