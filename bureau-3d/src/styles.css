@@ -163,6 +163,8 @@ html, body {
 .stat.active .count { color: var(--status-active); }
 .stat.idle .count { color: var(--status-idle); }
 .stat.blocked .count { color: var(--status-blocked); }
+.stat.archived .count { color: #6b7280; }
+.stat.crew .count { color: #f5c542; }
 
 .quota-bar {
   position: relative;
@@ -370,6 +372,9 @@ html, body {
 .fleet-item.status-idle .status-dot { background: var(--status-idle); box-shadow: 0 0 8px var(--status-idle); }
 .fleet-item.status-blocked .status-dot { background: var(--status-blocked); box-shadow: 0 0 8px var(--status-blocked); }
 .fleet-item.status-offline .status-dot { background: var(--status-offline); }
+.fleet-item.status-archived { opacity: 0.48; }
+.fleet-item.status-archived .status-dot { background: #4b5563; }
+.fleet-item.status-crew .status-dot { background: #f5c542; box-shadow: 0 0 8px #f5c542; border-radius: 2px; }
 
 .agent-label {
   flex: 1;
@@ -380,6 +385,37 @@ html, body {
 .agent-zone {
   font-size: 10px;
   color: var(--text-secondary);
+}
+
+@media (max-width: 720px) {
+  .top-bar {
+    height: auto;
+    min-height: 48px;
+    padding: 8px 10px;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .top-bar-title { font-size: 12px; }
+  .top-bar-stats { gap: 8px; flex-wrap: wrap; }
+  .stat { font-size: 11px; }
+  .quota-bar { width: 72px; }
+
+  .left-panel {
+    top: auto;
+    bottom: 12px;
+    left: 8px;
+    width: 132px;
+  }
+
+  .right-panel {
+    top: 96px;
+    right: 8px;
+    width: 148px;
+  }
+
+  .fleet-list { max-height: 42vh; }
+  .file-controls, .visibility-panel { display: none; }
 }
 
 .inspector-panel {
@@ -401,6 +437,13 @@ html, body {
   opacity: 0;
   transform: translateX(-50%) translateY(20px);
   pointer-events: none;
+}
+
+@media (max-width: 720px) {
+  .inspector-panel {
+    width: calc(100vw - 16px);
+    bottom: 8px;
+  }
 }
 
 .inspector-header {
@@ -659,6 +702,17 @@ html, body {
 .status-badge.status-offline {
   background: rgba(107, 114, 128, 0.2);
   color: var(--status-offline);
+}
+
+.status-badge.status-archived {
+  background: rgba(75, 85, 99, 0.28);
+  color: #9ca3af;
+}
+
+.crew-note {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.4;
 }
 
 .mii-section {

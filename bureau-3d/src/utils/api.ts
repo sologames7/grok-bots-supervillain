@@ -14,9 +14,9 @@ export async function fetchFleetData(): Promise<FleetData> {
     try {
       const fallbackResponse = await fetch(FALLBACK_FLEET_URL);
       const data = await fallbackResponse.json();
-      return { ...data, source: 'example' };
+      return { ...data, crew: data.crew ?? [], source: 'example' };
     } catch {
-      return { timestamp: new Date().toISOString(), agents: [], source: 'example' };
+      return { timestamp: new Date().toISOString(), agents: [], crew: [], source: 'example' };
     }
   }
 }

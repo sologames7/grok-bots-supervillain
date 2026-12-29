@@ -1,7 +1,8 @@
-export type BotStatus = 'active' | 'idle' | 'blocked' | 'offline';
+export type BotStatus = 'active' | 'idle' | 'blocked' | 'offline' | 'archived';
 export type HairStyle = 'short' | 'spiky' | 'bob' | 'bald' | 'ponytail';
 export type Accessory = 'none' | 'glasses' | 'cap' | 'headset' | 'crown';
 export type Expression = 'happy' | 'focused' | 'chill' | 'alert';
+export type AgentRoom = 'vision' | 'bureau' | 'pont' | (string & {});
 
 export interface MiiAppearance {
   skinColor: string;
@@ -31,12 +32,26 @@ export interface BotAgent {
   position?: [number, number, number];
   mii?: MiiAppearance;
   usageShare?: number;
+  group?: string;
+  room?: AgentRoom;
+}
+
+export interface CrewMember {
+  id: string;
+  label: string;
+  group?: string;
+  kind: 'human';
+  room?: AgentRoom;
+  position?: [number, number, number];
 }
 
 export interface FleetData {
   timestamp: string;
   agents: BotAgent[];
+  crew?: CrewMember[];
   weeklyUsagePercent?: number;
+  weeklyUsageResetsAt?: string;
+  plan?: string;
   source?: 'neon' | 'example';
 }
 
@@ -45,6 +60,8 @@ export interface FleetCounts {
   idle: number;
   blocked: number;
   offline: number;
+  archived: number;
+  crew: number;
   total: number;
 }
 
@@ -69,24 +86,76 @@ export const ZONE_COLORS: Record<string, string> = {
   East: '#f97316',
   South: '#8b5cf6',
   West: '#22c55e',
+  Ship: '#d4a017',
 };
 
-export function computeFleetCounts(agents: BotAgent[]): FleetCounts {
-  return agents.reduce(
+export function isArchived(agent: Pick<BotAgent, 'status'>): boolean {
+  return agent.status === 'archived';
+}
+
+export function normalizeAgent(agent: BotAgent): BotAgent {
+  const used = agent.tokenQuota?.used;
+  const limit = agent.tokenQuota?.limit;
+  return {
+    ...agent,
+    label: agent.label || agent.id,
+    zone: agent.zone || '',
+    origin: agent.origin || '',
+    activity: agent.activity || '',
+    currentTask: agent.currentTask ?? null,
+    lastThought: agent.lastThought ?? null,
+    status: agent.status === 'active' || agent.status === 'idle' || agent.status === 'blocked' || agent.status === 'offline' || agent.status === 'archived'
+      ? agent.status
+      : 'offline',
+    tokenQuota: {
+      used: Number.isFinite(used) ? used : 0,
+      limit: Number.isFinite(limit) ? limit : 0,
+    },
+  };
+}
+
+export function normalizeFleet(data: FleetData): FleetData {
+  return {
+    ...data,
+    agents: (data.agents || []).map(normalizeAgent),
+    crew: Array.isArray(data.crew)
+      ? data.crew
+          .filter((member) => member && typeof member.id === 'string' && member.id)
+          .map((member) => ({
+            ...member,
+            label: member.label || member.id,
+            kind: 'human' as const,
+          }))
+      : [],
+  };
+}
+
+export function computeFleetCounts(agents: BotAgent[], crew: CrewMember[] = []): FleetCounts {
+  const counts = agents.reduce(
     (acc, agent) => {
-      acc[agent.status]++;
+      if (agent.status === 'archived') {
+        acc.archived++;
+        return acc;
+      }
+      if (agent.status === 'active' || agent.status === 'idle' || agent.status === 'blocked' || agent.status === 'offline') {
+        acc[agent.status]++;
+      } else {
+        acc.offline++;
+      }
       acc.total++;
       return acc;
     },
-    { active: 0, idle: 0, blocked: 0, offline: 0, total: 0 }
+    { active: 0, idle: 0, blocked: 0, offline: 0, archived: 0, crew: crew.length, total: 0 }
   );
+  return counts;
 }
 
 export function computeAggregateQuota(agents: BotAgent[], weeklyUsagePercent?: number): AggregateQuota {
   const totals = agents.reduce(
     (acc, agent) => {
-      acc.used += agent.tokenQuota.used;
-      acc.limit += agent.tokenQuota.limit;
+      if (agent.status === 'archived') return acc;
+      acc.used += agent.tokenQuota?.used ?? 0;
+      acc.limit += agent.tokenQuota?.limit ?? 0;
       return acc;
     },
     { used: 0, limit: 0 }

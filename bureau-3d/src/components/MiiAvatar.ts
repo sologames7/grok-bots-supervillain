@@ -7,9 +7,10 @@ const STATUS_COLORS: Record<BotStatus, number> = {
   idle: 0x3b82f6,
   blocked: 0xef4444,
   offline: 0x6b7280,
+  archived: 0x4b5563,
 };
 
-export type MiiAnimationState = 'active' | 'idle' | 'blocked' | 'offline' | 'grabbed' | 'landing';
+export type MiiAnimationState = 'active' | 'idle' | 'blocked' | 'offline' | 'archived' | 'grabbed' | 'landing';
 
 export class MiiAvatar extends THREE.Group {
   private agent: BotAgent;
@@ -52,7 +53,20 @@ export class MiiAvatar extends THREE.Group {
     this.add(this.statusRing);
     this.add(this.nameSprite);
 
-    this.setAnimationState(agent.status);
+    this.setAnimationState(agent.status === 'archived' ? 'archived' : agent.status);
+    this.applyArchivedLook(agent.status === 'archived');
+  }
+
+  private applyArchivedLook(archived: boolean): void {
+    this.traverse((child) => {
+      if (!(child instanceof THREE.Mesh)) return;
+      const materials = Array.isArray(child.material) ? child.material : [child.material];
+      materials.forEach((material) => {
+        material.transparent = archived;
+        material.opacity = archived ? 0.38 : 1;
+      });
+    });
+    this.nameSprite.material.opacity = archived ? 0.45 : 1;
   }
 
   private createHead(): THREE.Group {
@@ -307,7 +321,8 @@ export class MiiAvatar extends THREE.Group {
       idle: '#3b82f6',
       blocked: '#ef4444',
       offline: '#6b7280',
-    }[this.agent.status];
+      archived: '#4b5563',
+    }[this.agent.status] || '#6b7280';
 
     ctx.fillStyle = statusColor;
     ctx.shadowColor = statusColor;
@@ -332,7 +347,7 @@ export class MiiAvatar extends THREE.Group {
   }
 
   setAnimationState(state: MiiAnimationState): void {
-    this.animState = state;
+    this.animState = state === 'archived' ? 'offline' : state;
     if (state === 'landing') {
       this.landingTime = 0;
     }
@@ -430,13 +445,14 @@ export class MiiAvatar extends THREE.Group {
   updateAgent(agent: BotAgent): void {
     this.agent = agent;
     if (this.animState !== 'grabbed' && this.animState !== 'landing') {
-      this.setAnimationState(agent.status);
+      this.setAnimationState(agent.status === 'archived' ? 'archived' : agent.status);
     }
 
     const statusColor = STATUS_COLORS[agent.status] ?? STATUS_COLORS.offline;
     (this.statusRing.material as THREE.MeshBasicMaterial).color.setHex(statusColor);
 
     this.updateNameSprite();
+    this.applyArchivedLook(agent.status === 'archived');
 
     const nextMii = agent.mii;
     if (
@@ -471,7 +487,8 @@ export class MiiAvatar extends THREE.Group {
       idle: '#3b82f6',
       blocked: '#ef4444',
       offline: '#6b7280',
-    }[this.agent.status];
+      archived: '#4b5563',
+    }[this.agent.status] || '#6b7280';
 
     ctx.fillStyle = statusColor;
     ctx.shadowColor = statusColor;

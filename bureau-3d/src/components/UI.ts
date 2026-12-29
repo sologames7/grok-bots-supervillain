@@ -1,4 +1,4 @@
-import type { BotAgent, FleetCounts, AggregateQuota, SceneNode, CameraPreset, MiiAppearance, HairStyle, Accessory, Expression } from '@/types';
+import type { BotAgent, CrewMember, FleetCounts, AggregateQuota, SceneNode, CameraPreset, MiiAppearance, HairStyle, Accessory, Expression } from '@/types';
 import { CAMERA_PRESETS, DEFAULT_MII, ZONE_COLORS } from '@/types';
 
 export type CameraMode = 'orbit' | 'freefly';
@@ -21,6 +21,8 @@ export function createTopBar(
       <span class="stat active"><span class="count">0</span> Active</span>
       <span class="stat idle"><span class="count">0</span> Idle</span>
       <span class="stat blocked"><span class="count">0</span> Blocked</span>
+      <span class="stat archived"><span class="count">0</span> Archived</span>
+      <span class="stat crew"><span class="count">0</span> Crew</span>
       <span class="quota-bar"><div class="quota-fill"></div><span class="quota-text">0%</span></span>
       <span class="source-pill demo">Demo</span>
     </div>
@@ -39,6 +41,8 @@ export function createTopBar(
   const activeCount = bar.querySelector('.stat.active .count') as HTMLElement;
   const idleCount = bar.querySelector('.stat.idle .count') as HTMLElement;
   const blockedCount = bar.querySelector('.stat.blocked .count') as HTMLElement;
+  const archivedCount = bar.querySelector('.stat.archived .count') as HTMLElement;
+  const crewCount = bar.querySelector('.stat.crew .count') as HTMLElement;
   const quotaFill = bar.querySelector('.quota-fill') as HTMLElement;
   const quotaText = bar.querySelector('.quota-text') as HTMLElement;
   const sourcePill = bar.querySelector('.source-pill') as HTMLElement;
@@ -48,6 +52,8 @@ export function createTopBar(
       activeCount.textContent = String(counts.active);
       idleCount.textContent = String(counts.idle);
       blockedCount.textContent = String(counts.blocked);
+      archivedCount.textContent = String(counts.archived);
+      crewCount.textContent = String(counts.crew);
       quotaFill.style.width = `${Math.min(quota.percentage, 100)}%`;
       quotaText.textContent = `${quota.percentage.toFixed(1)}%`;
       const live = source === 'neon';
@@ -214,7 +220,7 @@ export function createFleetList(
   onSelect: (id: string) => void,
   onFocus: (id: string) => void
 ): {
-  update: (agents: BotAgent[], selectedId: string | null) => void;
+  update: (agents: BotAgent[], selectedId: string | null, crew?: CrewMember[]) => void;
 } {
   const panel = document.createElement('div');
   panel.className = 'fleet-panel';
@@ -229,10 +235,14 @@ export function createFleetList(
   const itemElements = new Map<string, HTMLElement>();
 
   return {
-    update(agents: BotAgent[], selectedId: string | null) {
+    update(agents: BotAgent[], selectedId: string | null, crew: CrewMember[] = []) {
       const existingIds = new Set(itemElements.keys());
+      const ordered = [
+        ...agents.filter((agent) => agent.status !== 'archived'),
+        ...agents.filter((agent) => agent.status === 'archived'),
+      ];
 
-      agents.forEach((agent) => {
+      ordered.forEach((agent) => {
         existingIds.delete(agent.id);
 
         let item = itemElements.get(agent.id);
@@ -254,7 +264,31 @@ export function createFleetList(
         const labelEl = item.querySelector('.agent-label') as HTMLElement;
         const zoneEl = item.querySelector('.agent-zone') as HTMLElement;
         labelEl.textContent = agent.label;
-        zoneEl.textContent = agent.zone;
+        zoneEl.textContent = agent.room || agent.zone;
+        list.appendChild(item);
+      });
+
+      crew.forEach((member) => {
+        existingIds.delete(member.id);
+        let item = itemElements.get(member.id);
+        if (!item) {
+          item = document.createElement('div');
+          item.dataset.agentId = member.id;
+          item.innerHTML = `
+            <span class="status-dot"></span>
+            <span class="agent-label"></span>
+            <span class="agent-zone"></span>
+          `;
+          item.addEventListener('click', () => onSelect(member.id));
+          item.addEventListener('dblclick', () => onFocus(member.id));
+          itemElements.set(member.id, item);
+        }
+        item.className = `fleet-item status-crew ${member.id === selectedId ? 'selected' : ''}`;
+        const labelEl = item.querySelector('.agent-label') as HTMLElement;
+        const zoneEl = item.querySelector('.agent-zone') as HTMLElement;
+        labelEl.textContent = member.label;
+        zoneEl.textContent = member.room || 'pont';
+        list.appendChild(item);
       });
 
       existingIds.forEach((id) => {
@@ -268,7 +302,7 @@ export function createFleetList(
   };
 }
 
-const BOT_STATUSES = new Set(['active', 'idle', 'blocked', 'offline']);
+const BOT_STATUSES = new Set(['active', 'idle', 'blocked', 'offline', 'archived']);
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 
 function safeStatus(status: string): string {
@@ -311,6 +345,7 @@ export function createInspectorPanel(
   onClose?: () => void
 ): {
   show: (agent: BotAgent) => void;
+  showCrew: (member: CrewMember) => void;
   hide: () => void;
 } {
   const panel = document.createElement('div');
@@ -371,6 +406,8 @@ export function createInspectorPanel(
 
     appendFicheRow(ficheTab, 'Status', ficheValue(status, `status-badge status-${status}`));
     appendFicheRow(ficheTab, 'Zone', ficheValue(agent.zone ?? ''));
+    if (agent.room) appendFicheRow(ficheTab, 'Room', ficheValue(agent.room));
+    if (agent.group) appendFicheRow(ficheTab, 'Group', ficheValue(agent.group));
     appendFicheRow(ficheTab, 'Origin', ficheValue(agent.origin ?? ''));
 
     const bioInput = document.createElement('input');
@@ -390,6 +427,10 @@ export function createInspectorPanel(
 
     if (agent.usageShare !== undefined && Number.isFinite(agent.usageShare)) {
       appendFicheRow(ficheTab, 'Usage semaine', ficheValue(`${agent.usageShare}% de l'usage semaine`));
+    }
+
+    if (agent.status === 'archived') {
+      return;
     }
 
     const tokenBar = document.createElement('div');
@@ -513,12 +554,30 @@ export function createInspectorPanel(
     addStyleButtons('Expression', 'expression-buttons', EXPRESSIONS, mii.expression, 'expression', (expression) => updateMii({ expression }));
   }
 
+  function renderCrew(member: CrewMember): void {
+    ficheTab.replaceChildren();
+    appendFicheRow(ficheTab, 'Kind', ficheValue('human'));
+    appendFicheRow(ficheTab, 'Group', ficheValue(member.group || 'crew'));
+    appendFicheRow(ficheTab, 'Room', ficheValue(member.room || 'pont'));
+    miiTab.replaceChildren();
+    const note = document.createElement('p');
+    note.className = 'crew-note';
+    note.textContent = 'Crew members have no token quota and no Mii editor.';
+    miiTab.appendChild(note);
+  }
+
   return {
     show(agent: BotAgent) {
       focusedAgentId = agent.id;
       title.textContent = agent.label;
       renderFiche(agent);
       renderMiiEditor(agent);
+      panel.classList.remove('hidden');
+    },
+    showCrew(member: CrewMember) {
+      focusedAgentId = member.id;
+      title.textContent = member.label;
+      renderCrew(member);
       panel.classList.remove('hidden');
     },
     hide() {

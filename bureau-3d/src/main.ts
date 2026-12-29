@@ -35,6 +35,7 @@ async function main(): Promise<void> {
 
   const scene = new SceneManager(viewerContainer);
   const fleet = createFleetStore();
+  let selectedCrewId: string | null = null;
 
   const flyHint = createFreeFlyHint(uiContainer);
   const topBar = createTopBar(uiContainer, (mode) => {
@@ -79,11 +80,11 @@ async function main(): Promise<void> {
   const fleetList = createFleetList(
     rightPanel,
     (id: string) => {
-      fleet.selectAgent(id);
+      selectFigure(id);
       updateUI();
     },
     (id: string) => {
-      fleet.selectAgent(id);
+      selectFigure(id);
       scene.focusOnStation(id);
       updateUI();
     }
@@ -111,17 +112,28 @@ async function main(): Promise<void> {
     },
     () => {
       fleet.selectAgent(null);
+      selectedCrewId = null;
       updateUI();
     }
   );
 
-  scene.setClickHandler((id: string) => {
+  function selectFigure(id: string): void {
+    if (fleet.crew.some((member) => member.id === id)) {
+      selectedCrewId = id;
+      fleet.selectAgent(null);
+      return;
+    }
+    selectedCrewId = null;
     fleet.selectAgent(id);
+  }
+
+  scene.setClickHandler((id: string) => {
+    selectFigure(id);
     updateUI();
   });
 
   scene.setDoubleClickHandler((id: string) => {
-    fleet.selectAgent(id);
+    selectFigure(id);
     scene.focusOnStation(id);
     updateUI();
   });
@@ -138,11 +150,16 @@ async function main(): Promise<void> {
 
   function updateUI(): void {
     topBar.update(fleet.counts, fleet.aggregateQuota, fleet.source);
-    fleetList.update(fleet.agents, fleet.selectedAgent?.id ?? null);
+    fleetList.update(fleet.agents, fleet.selectedAgent?.id ?? selectedCrewId, fleet.crew);
     scene.updateMiis(fleet.agents);
+    scene.updateCrew(fleet.crew);
 
+    const selectedCrew = fleet.crew.find((member) => member.id === selectedCrewId) ?? null;
     if (fleet.selectedAgent) {
       inspector.show(fleet.selectedAgent);
+      flyHint.setRaised(true);
+    } else if (selectedCrew) {
+      inspector.showCrew(selectedCrew);
       flyHint.setRaised(true);
     } else {
       inspector.hide();

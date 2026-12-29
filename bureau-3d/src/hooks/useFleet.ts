@@ -1,9 +1,10 @@
-import type { BotAgent, FleetData, FleetCounts, AggregateQuota } from '@/types';
-import { computeFleetCounts, computeAggregateQuota } from '@/types';
+import type { BotAgent, CrewMember, FleetData, FleetCounts, AggregateQuota } from '@/types';
+import { computeFleetCounts, computeAggregateQuota, normalizeFleet } from '@/types';
 import { fetchFleetData, dispatchTask, createEventSource } from '@/utils/api';
 
 export interface UseFleetReturn {
   agents: BotAgent[];
+  crew: CrewMember[];
   counts: FleetCounts;
   aggregateQuota: AggregateQuota;
   source: 'neon' | 'example';
@@ -19,6 +20,7 @@ export interface UseFleetReturn {
 
 export function createFleetStore(): UseFleetReturn {
   let agents: BotAgent[] = [];
+  let crew: CrewMember[] = [];
   let selectedId: string | null = null;
   let isLoading = true;
   let weeklyUsagePercent: number | undefined;
@@ -30,9 +32,11 @@ export function createFleetStore(): UseFleetReturn {
   };
 
   const applyFleetData = (data: FleetData) => {
-    agents = data.agents;
-    weeklyUsagePercent = data.weeklyUsagePercent;
-    source = data.source ?? 'example';
+    const normalized = normalizeFleet(data);
+    agents = normalized.agents;
+    crew = normalized.crew ?? [];
+    weeklyUsagePercent = normalized.weeklyUsagePercent;
+    source = normalized.source ?? 'example';
   };
 
   const refresh = async () => {
@@ -91,8 +95,11 @@ export function createFleetStore(): UseFleetReturn {
     get agents() {
       return agents;
     },
+    get crew() {
+      return crew;
+    },
     get counts() {
-      return computeFleetCounts(agents);
+      return computeFleetCounts(agents, crew);
     },
     get aggregateQuota() {
       return computeAggregateQuota(agents, weeklyUsagePercent);

@@ -18,7 +18,7 @@ const POSITION_BOUND = 200;
 const DB_POLL_INTERVAL = 3000;
 const AGENT_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
-const STATUSES = new Set(['active', 'idle', 'blocked', 'offline']);
+const STATUSES = new Set(['active', 'idle', 'blocked', 'offline', 'archived']);
 const HAIR_STYLES = new Set(['short', 'spiky', 'bob', 'bald', 'ponytail']);
 const ACCESSORIES = new Set(['none', 'glasses', 'cap', 'headset', 'crown']);
 const EXPRESSIONS = new Set(['happy', 'focused', 'chill', 'alert']);
@@ -46,7 +46,7 @@ interface BotAgent {
   id: string;
   label: string;
   zone: string;
-  status: 'active' | 'idle' | 'blocked' | 'offline';
+  status: 'active' | 'idle' | 'blocked' | 'offline' | 'archived';
   origin: string;
   activity: string;
   currentTask: string | null;
@@ -56,12 +56,26 @@ interface BotAgent {
   position?: [number, number, number];
   mii?: MiiAppearance;
   usageShare?: number;
+  group?: string;
+  room?: string;
+}
+
+interface CrewMember {
+  id: string;
+  label: string;
+  group?: string;
+  kind: 'human';
+  room?: string;
+  position?: [number, number, number];
 }
 
 interface FleetData {
   timestamp: string;
   agents: BotAgent[];
+  crew?: CrewMember[];
   weeklyUsagePercent?: number;
+  weeklyUsageResetsAt?: string;
+  plan?: string;
   source?: 'neon' | 'example';
 }
 
@@ -100,8 +114,43 @@ function fleetSource(): 'neon' | 'example' {
   return dbPool ? 'neon' : 'example';
 }
 
+function normalizeAgent(agent: BotAgent): BotAgent {
+  const used = agent.tokenQuota?.used;
+  const limit = agent.tokenQuota?.limit;
+  return {
+    ...agent,
+    label: agent.label || agent.id,
+    zone: agent.zone || '',
+    origin: agent.origin || '',
+    activity: agent.activity || '',
+    currentTask: agent.currentTask ?? null,
+    lastThought: agent.lastThought ?? null,
+    status: STATUSES.has(agent.status) ? agent.status : 'offline',
+    tokenQuota: {
+      used: Number.isFinite(used) ? used : 0,
+      limit: Number.isFinite(limit) ? limit : 0,
+    },
+  };
+}
+
+function normalizeFleet(data: FleetData): FleetData {
+  return {
+    ...data,
+    agents: Array.isArray(data.agents) ? data.agents.map(normalizeAgent) : [],
+    crew: Array.isArray(data.crew)
+      ? data.crew
+          .filter((member) => member && typeof member.id === 'string' && member.id)
+          .map((member) => ({
+            ...member,
+            label: member.label || member.id,
+            kind: 'human' as const,
+          }))
+      : [],
+  };
+}
+
 function fleetPayload(): FleetData {
-  return { ...fleetData, source: fleetSource() };
+  return { ...normalizeFleet(fleetData), source: fleetSource() };
 }
 
 async function initDatabase(): Promise<void> {
@@ -140,7 +189,7 @@ async function initDatabase(): Promise<void> {
         `SELECT payload, updated_at FROM fleet_state WHERE id = 'current'`
       );
       if (result.rows.length > 0) {
-        fleetData = result.rows[0].payload;
+        fleetData = normalizeFleet(result.rows[0].payload);
         lastDbUpdatedAt = result.rows[0].updated_at;
         console.log('Loaded fleet data from database');
       }
@@ -183,7 +232,7 @@ async function pollDatabase(): Promise<void> {
 
       if (!lastDbUpdatedAt || updated_at > lastDbUpdatedAt) {
         lastDbUpdatedAt = updated_at;
-        fleetData = payload;
+        fleetData = normalizeFleet(payload);
         fleetData.timestamp = updated_at.toISOString();
         broadcastUpdate();
         console.log('Fleet data updated from database poll');
@@ -366,7 +415,7 @@ function applyAgentPatch(agent: BotAgent, updates: unknown): string | null {
 
   if (input.status !== undefined) {
     if (typeof input.status !== 'string' || !STATUSES.has(input.status)) {
-      return 'status must be one of active, idle, blocked, offline';
+      return 'status must be one of active, idle, blocked, offline, archived';
     }
     nextStatus = input.status as BotAgent['status'];
   }
@@ -533,6 +582,8 @@ const server = http.createServer(async (req, res) => {
         dbConnected: Boolean(dbPool),
         source: fleetSource(),
         agentCount: fleetData.agents.length,
+        archivedCount: fleetData.agents.filter((agent) => agent.status === 'archived').length,
+        crewCount: Array.isArray(fleetData.crew) ? fleetData.crew.length : 0,
         dbError: lastDbError,
       })
     );
@@ -578,7 +629,7 @@ const server = http.createServer(async (req, res) => {
       }
 
       newData.timestamp = new Date().toISOString();
-      fleetData = newData;
+      fleetData = normalizeFleet(newData);
       saveFleetData(fleetData);
       await saveToDatabase(fleetData);
       broadcastUpdate();

@@ -6,6 +6,8 @@
       "label": "CEO Center",
       "zone": "Center",
       "status": "active",
+      "group": "bots",
+      "room": "bureau",
       "origin": "Local",
       "activity": "Supervision",
       "currentTask": "Monitoring fleet operations",
@@ -19,6 +21,8 @@
       "label": "Bot 01",
       "zone": "North",
       "status": "active",
+      "group": "bots",
+      "room": "vision",
       "origin": "Local",
       "activity": "Processing",
       "currentTask": "Data analysis routine",
@@ -213,14 +217,24 @@
       "id": "Bot_16",
       "label": "Bot 16",
       "zone": "West",
-      "status": "idle",
+      "status": "archived",
       "origin": "Local",
       "activity": "Standby",
       "currentTask": null,
       "lastThought": "Available",
       "tokenQuota": { "used": 3000, "limit": 50000 },
       "bio": "On-call responder",
+      "group": "bots",
       "mii": { "skinColor": "#f5d0c5", "shirtColor": "#22c55e", "hairStyle": "spiky", "hairColor": "#ff6b35", "accessory": "crown", "expression": "happy" }
+    }
+  ],
+  "crew": [
+    {
+      "id": "crew_a",
+      "label": "Crew Member A",
+      "group": "Crew",
+      "kind": "human",
+      "room": "pont"
     }
   ]
 }

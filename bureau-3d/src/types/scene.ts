@@ -72,7 +72,13 @@ export const ZONE_POSITIONS: Record<string, { base: [number, number, number]; di
 
 export function generateDynamicPosition(zone: string, indexInZone: number): [number, number, number] {
   const zoneConfig = ZONE_POSITIONS[zone];
-  if (!zoneConfig || zone === 'Center') {
+  if (!zoneConfig) {
+    const angle = indexInZone * 0.85;
+    const radius = 3.2 + (indexInZone % 3) * 0.7;
+    return [Math.cos(angle) * radius, 0, Math.sin(angle) * radius];
+  }
+
+  if (zone === 'Center') {
     return [0, 1.0, 0];
   }
 

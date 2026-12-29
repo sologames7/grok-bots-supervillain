@@ -2,10 +2,11 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import type { SceneNode, StationPosition, BotAgent } from '@/types';
+import type { SceneNode, StationPosition, BotAgent, CrewMember } from '@/types';
 import { CAMERA_PRESETS, generateDynamicPosition } from '@/types';
 import { parseSceneNodes, findStationPositions, getToggleableObjects } from '@/utils/sceneParser';
 import { MiiAvatar } from './MiiAvatar';
+import { HumanFigure } from './HumanFigure';
 import { FreeFlyControls } from './FreeFlyControls';
 
 export type CameraMode = 'orbit' | 'freefly';
@@ -26,7 +27,9 @@ export class SceneManager {
   private sceneNodes: SceneNode[] = [];
   private stationPositions: Map<string, StationPosition> = new Map();
   private miis: Map<string, MiiAvatar> = new Map();
+  private humans: Map<string, HumanFigure> = new Map();
   private miiGroup: THREE.Group;
+  private crewGroup: THREE.Group;
   private loadedModel: THREE.Group | null = null;
   private floorPlane: THREE.Plane;
 
@@ -38,6 +41,7 @@ export class SceneManager {
 
   private isDragging: boolean = false;
   private draggedMii: MiiAvatar | null = null;
+  private pressedId: string | null = null;
   private dragStartPos: THREE.Vector2 = new THREE.Vector2();
   private dragThreshold: number = 5;
   private clickDelayId: number = 0;
@@ -88,6 +92,16 @@ export class SceneManager {
     this.miiGroup = new THREE.Group();
     this.miiGroup.name = 'MiiGroup';
     this.scene.add(this.miiGroup);
+
+    this.crewGroup = new THREE.Group();
+    this.crewGroup.name = 'CrewGroup';
+    this.scene.add(this.crewGroup);
+
+    const mobile = Math.min(window.innerWidth, window.innerHeight) < 500;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, mobile ? 1.25 : 1.75));
+    if (mobile) {
+      this.renderer.shadowMap.enabled = false;
+    }
 
     this.setupEnvironment();
     this.setupLighting();
@@ -157,19 +171,30 @@ export class SceneManager {
     this.updateMouse(event);
 
     this.raycaster.setFromCamera(this.mouse, this.camera);
-    const miiArray = Array.from(this.miis.values());
-    const intersects = this.raycaster.intersectObjects(miiArray, true);
-
-    if (intersects.length > 0) {
-      let obj: THREE.Object3D | null = intersects[0].object;
-      while (obj && !(obj instanceof MiiAvatar)) {
-        obj = obj.parent;
-      }
-      if (obj instanceof MiiAvatar) {
-        this.draggedMii = obj;
-      }
+    const hit = this.pickFigure();
+    if (hit?.kind === 'bot') {
+      this.draggedMii = hit.figure;
+    } else if (hit) {
+      this.pressedId = hit.id;
     }
   };
+
+  private pickFigure(): { kind: 'bot'; id: string; figure: MiiAvatar } | { kind: 'human'; id: string; figure: HumanFigure } | null {
+    const targets = [...this.miis.values(), ...this.humans.values()];
+    const intersects = this.raycaster.intersectObjects(targets, true);
+    if (intersects.length === 0) return null;
+    let obj: THREE.Object3D | null = intersects[0].object;
+    while (obj && !(obj instanceof MiiAvatar) && !(obj instanceof HumanFigure)) {
+      obj = obj.parent;
+    }
+    if (obj instanceof MiiAvatar) {
+      return { kind: 'bot', id: obj.userData.agentId, figure: obj };
+    }
+    if (obj instanceof HumanFigure) {
+      return { kind: 'human', id: obj.userData.agentId, figure: obj };
+    }
+    return null;
+  }
 
   private handlePointerMove = (event: PointerEvent): void => {
     if (!this.draggedMii) return;
@@ -223,8 +248,13 @@ export class SceneManager {
       }
     }
 
+    if (!this.draggedMii && this.pressedId && this.onNodeClick) {
+      this.scheduleNodeClick(this.pressedId);
+    }
+
     this.isDragging = false;
     this.draggedMii = null;
+    this.pressedId = null;
   };
 
   private clearPendingClick(): void {
@@ -255,17 +285,9 @@ export class SceneManager {
     this.mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
 
     this.raycaster.setFromCamera(this.mouse, this.camera);
-    const miiArray = Array.from(this.miis.values());
-    const intersects = this.raycaster.intersectObjects(miiArray, true);
-
-    if (intersects.length > 0) {
-      let obj: THREE.Object3D | null = intersects[0].object;
-      while (obj && !(obj instanceof MiiAvatar)) {
-        obj = obj.parent;
-      }
-      if (obj instanceof MiiAvatar && this.onNodeDoubleClick) {
-        this.onNodeDoubleClick(obj.userData.agentId);
-      }
+    const hit = this.pickFigure();
+    if (hit && this.onNodeDoubleClick) {
+      this.onNodeDoubleClick(hit.id);
     }
   };
 
@@ -355,6 +377,8 @@ export class SceneManager {
     }
 
     const existingIds = new Set(this.miis.keys());
+    let overflowIndex = 0;
+    let archivedIndex = 0;
 
     agents.forEach((agent) => {
       existingIds.delete(agent.id);
@@ -368,6 +392,12 @@ export class SceneManager {
         mii.updateAgent(agent);
       }
 
+      if (agent.status === 'archived') {
+        mii.position.set(-7.4, 0, -3.2 + archivedIndex * 1.3);
+        archivedIndex++;
+        return;
+      }
+
       if (agent.position) {
         mii.position.set(agent.position[0], agent.position[1], agent.position[2]);
       } else {
@@ -375,7 +405,8 @@ export class SceneManager {
         if (stationPos) {
           mii.position.set(stationPos.position.x, 0, stationPos.position.z);
         } else {
-          const pos = generateDynamicPosition(agent.zone, 0);
+          const pos = generateDynamicPosition(agent.zone, overflowIndex);
+          overflowIndex++;
           mii.position.set(pos[0], 0, pos[2]);
         }
       }
@@ -391,11 +422,39 @@ export class SceneManager {
     });
   }
 
-  focusOnStation(agentId: string, animate: boolean = true): void {
-    const mii = this.miis.get(agentId);
-    if (!mii) return;
+  updateCrew(crew: CrewMember[]): void {
+    const existingIds = new Set(this.humans.keys());
+    crew.forEach((member, index) => {
+      existingIds.delete(member.id);
+      let figure = this.humans.get(member.id);
+      if (!figure) {
+        figure = new HumanFigure(member);
+        this.crewGroup.add(figure);
+        this.humans.set(member.id, figure);
+      } else {
+        figure.updateMember(member);
+      }
+      if (member.position) {
+        figure.position.set(member.position[0], member.position[1], member.position[2]);
+      } else {
+        figure.position.set(2.4 + index * 1.1, 0, 5.6);
+      }
+    });
+    existingIds.forEach((id) => {
+      const figure = this.humans.get(id);
+      if (figure) {
+        figure.dispose();
+        this.crewGroup.remove(figure);
+        this.humans.delete(id);
+      }
+    });
+  }
 
-    const targetPos = mii.position.clone();
+  focusOnStation(agentId: string, animate: boolean = true): void {
+    const figure = this.miis.get(agentId) ?? this.humans.get(agentId);
+    if (!figure) return;
+
+    const targetPos = figure.position.clone();
     targetPos.y = 0.8;
     const cameraOffset = new THREE.Vector3(3, 2, 3);
     const newCameraPos = targetPos.clone().add(cameraOffset);
@@ -525,6 +584,7 @@ export class SceneManager {
     this.renderer.dispose();
 
     this.miis.forEach((mii) => mii.dispose());
+    this.humans.forEach((figure) => figure.dispose());
 
     if (this.loadedModel) {
       this.scene.remove(this.loadedModel);
