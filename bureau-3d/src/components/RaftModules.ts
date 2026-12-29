@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import type { BotAgent, PoleColor } from '@/types';
-import { POLE_COLORS, isPoleColor, poleHex } from '@/types';
+import { POLE_COLORS, poleHex } from '@/types';
+import { layoutRaft } from '@/raft/layout';
 
-const COLOR_ORDER: PoleColor[] = ['violet', 'blue', 'orange', 'cyan', 'red', 'yellow', 'green'];
 const MAX_PLANKS = 320;
 const MAX_POSTS = 64;
 const PLANK_W = 0.92;
@@ -11,16 +11,6 @@ const CELL = 1.18;
 const DECK_Y = 0.5;
 const STAND_Y = 0.62;
 const GROW_MS = 700;
-
-const SLOTS: Array<{ x: number; z: number }> = [
-  { x: -6.7, z: -5.2 },
-  { x: 6.7, z: -5.2 },
-  { x: -6.8, z: 0.4 },
-  { x: 6.8, z: 0.4 },
-  { x: -6.7, z: 5.6 },
-  { x: 6.7, z: 5.6 },
-  { x: 0, z: 12.1 },
-];
 
 interface Station {
   agentId: string;
@@ -60,11 +50,6 @@ function labelSprite(text: string, color: string): THREE.Sprite {
   );
   sprite.scale.set(4.4, 0.82, 1);
   return sprite;
-}
-
-function moduleColor(agents: BotAgent[]): PoleColor {
-  const found = agents.find((agent) => isPoleColor(agent.color));
-  return found && isPoleColor(found.color) ? found.color : 'violet';
 }
 
 export class RaftModules {
@@ -111,22 +96,8 @@ export class RaftModules {
   }
 
   sync(agents: BotAgent[]): void {
-    const active = agents.filter((agent) => agent.status !== 'archived' && agent.pole);
-    const grouped = new Map<string, BotAgent[]>();
-    for (const agent of active) {
-      const pole = agent.pole!;
-      const list = grouped.get(pole) ?? [];
-      list.push(agent);
-      grouped.set(pole, list);
-    }
-
-    const poles = [...grouped.keys()].sort((a, b) => {
-      const colorA = COLOR_ORDER.indexOf(moduleColor(grouped.get(a)!));
-      const colorB = COLOR_ORDER.indexOf(moduleColor(grouped.get(b)!));
-      return colorA - colorB || a.localeCompare(b);
-    });
-
-    const grew = poles.some((pole) => (grouped.get(pole)?.length ?? 0) > (this.previousCounts.get(pole) ?? 0));
+    const layout = layoutRaft(agents);
+    const grew = layout.modules.some((module) => module.posts.length > (this.previousCounts.get(module.pole) ?? 0));
     if (grew && this.previousCounts.size > 0) {
       this.growing = true;
       this.growStarted = performance.now();
@@ -138,19 +109,16 @@ export class RaftModules {
     this.plankCount = 0;
     this.postCount = 0;
 
-    poles.forEach((pole, index) => {
-      const members = (grouped.get(pole) ?? []).slice().sort((a, b) => a.id.localeCompare(b.id));
-      const slot = SLOTS[index % SLOTS.length];
-      const color = moduleColor(members);
-      const stations = this.layoutModule(pole, color, members, slot);
-      this.modules.push({ pole, color, count: members.length, stations });
-      const label = labelSprite(pole, POLE_COLORS[color]);
-      label.position.set(slot.x, 2.55, slot.z);
+    layout.modules.forEach((module) => {
+      const stations = this.layoutModule(module.color, module.posts, module.slot);
+      this.modules.push({ pole: module.pole, color: module.color, count: module.posts.length, stations });
+      const label = labelSprite(module.pole, POLE_COLORS[module.color]);
+      label.position.set(module.slot.x, 2.55, module.slot.z);
       this.labels.add(label);
     });
 
     this.placeCradle(agents);
-    this.previousCounts = new Map(poles.map((pole) => [pole, grouped.get(pole)?.length ?? 0]));
+    this.previousCounts = new Map(layout.modules.map((module) => [module.pole, module.posts.length]));
     this.planks.count = this.plankCount;
     this.posts.count = this.postCount;
     this.planks.instanceMatrix.needsUpdate = true;
@@ -218,47 +186,30 @@ export class RaftModules {
   }
 
   private layoutModule(
-    pole: string,
     color: PoleColor,
-    members: BotAgent[],
+    posts: Array<{ agentId: string; position: [number, number, number] }>,
     slot: { x: number; z: number }
   ): Station[] {
-    const count = members.length;
+    const count = posts.length;
     const cols = count <= 1 ? 1 : count <= 4 ? 2 : 3;
-    const rows = Math.ceil(count / cols);
     const width = cols * CELL;
-    const depth = rows * CELL;
     const hex = new THREE.Color(POLE_COLORS[color]);
     const stations: Station[] = [];
 
-    for (let row = 0; row < rows; row++) {
-      for (let col = 0; col < cols; col++) {
-        const x = slot.x - width / 2 + CELL / 2 + col * CELL;
-        const z = slot.z - depth / 2 + CELL / 2 + row * CELL;
-        this.addPlank(x, DECK_Y, z, 0, hex);
-        this.addPlank(x, DECK_Y, z + 0.28, 0, hex);
-        this.addPlank(x, DECK_Y - 0.02, z - 0.28, 0, hex);
-      }
-    }
+    posts.forEach((post) => {
+      const [x, , z] = post.position;
+      this.addPlank(x, DECK_Y, z, 0, hex);
+      this.addPlank(x, DECK_Y, z + 0.28, 0, hex);
+      this.addPlank(x, DECK_Y - 0.02, z - 0.28, 0, hex);
+      this.addPost(x + 0.32, DECK_Y + 0.22, z - 0.28, hex);
+      this.stations.set(post.agentId, post.position);
+      stations.push({ agentId: post.agentId, position: post.position });
+    });
 
     const towardCenter = slot.x === 0 ? 0 : Math.sign(-slot.x);
     const bridgeX = slot.x + towardCenter * (width / 2 + 0.55);
-    const bridgeZ = slot.z;
-    this.addPlank(bridgeX, DECK_Y, bridgeZ, towardCenter === 0 ? Math.PI / 2 : 0, hex);
-    this.addPlank(slot.x + towardCenter * (width / 2 + 1.15), DECK_Y, bridgeZ, towardCenter === 0 ? Math.PI / 2 : 0, hex);
-
-    members.forEach((agent, index) => {
-      const col = index % cols;
-      const row = Math.floor(index / cols);
-      const x = slot.x - width / 2 + CELL / 2 + col * CELL;
-      const z = slot.z - depth / 2 + CELL / 2 + row * CELL;
-      this.addPost(x + 0.32, DECK_Y + 0.22, z - 0.28, hex);
-      const position: [number, number, number] = [x, STAND_Y, z];
-      this.stations.set(agent.id, position);
-      stations.push({ agentId: agent.id, position });
-    });
-
-    void pole;
+    this.addPlank(bridgeX, DECK_Y, slot.z, towardCenter === 0 ? Math.PI / 2 : 0, hex);
+    this.addPlank(slot.x + towardCenter * (width / 2 + 1.15), DECK_Y, slot.z, towardCenter === 0 ? Math.PI / 2 : 0, hex);
     return stations;
   }
 

@@ -56,6 +56,7 @@ VITE_POLL_INTERVAL_MS=5000 # Polling interval when SSE unavailable
 PORT=3001                  # Sync server port
 FLEET_DB_URL=              # Optional Neon Postgres URL
 FLEET_SYNC_TOKEN=          # Server-only Bearer token for write routes
+ASSETS_DIR=                # Optional read-only folder of .glb and .blend files
 ```
 
 ## Write authentication
@@ -65,6 +66,8 @@ FLEET_SYNC_TOKEN=          # Server-only Bearer token for write routes
 The browser never receives `FLEET_SYNC_TOKEN`. In the private published app, drag-and-drop, the Mii editor, and bio edits call `PATCH /api/fleet/agent/:id` without that token. The server accepts those requests only when the host has already signed in the viewer and attached a verified identity header. Scripts and CI keep using the Bearer token.
 
 `PATCH` accepts only `bio` (string, max 500), `position` (three finite numbers within bounds), `mii` (known enums and `#RRGGBB` colors), and `status` (`active` | `idle` | `blocked` | `offline`). Unknown ids return 404. Invalid bodies return 400. Missing auth returns 401.
+
+`GET /api/assets` lists `.glb` and `.blend` files from `ASSETS_DIR`. The response contains the file name, size, date, and type, never an absolute path. A missing folder returns an empty list. The route does not write or delete files.
 
 ## Testing Custom GLB Files
 

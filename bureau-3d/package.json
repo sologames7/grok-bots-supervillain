@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run",
     "server": "tsx server/index.ts",
     "start": "tsx server/index.ts",
     "dev:all": "concurrently \"npm run dev\" \"npm run server\""
@@ -23,6 +24,7 @@
     "@types/three": "^0.170.0",
     "concurrently": "^9.1.0",
     "typescript": "^5.7.0",
-    "vite": "^6.0.0"
+    "vite": "^6.0.0",
+    "vitest": "^3.2.4"
   }
 }

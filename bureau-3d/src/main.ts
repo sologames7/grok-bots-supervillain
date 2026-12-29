@@ -8,6 +8,7 @@ import {
   createFleetList,
   createInspectorPanel,
   createPoleLegend,
+  createAssetsPanel,
 } from './components/UI';
 import { createFleetStore } from './hooks/useFleet';
 import { getModelUrl, getFallbackModelUrl, updateAgent } from './utils/api';
@@ -86,6 +87,7 @@ async function main(): Promise<void> {
   );
 
   const poleLegend = createPoleLegend(uiContainer);
+  createAssetsPanel(uiContainer);
 
   const fleetList = createFleetList(
     rightPanel,

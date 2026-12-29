@@ -4,11 +4,14 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import pg from 'pg';
 import { getIdentity } from '../cursor/identity.ts';
+import { listAssets, resolveAssetFile } from '../api/assets-store.js';
 
 const { Pool } = pg;
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const PORT = Number(process.env.PORT) || (process.env.NODE_ENV === 'production' ? 3000 : 3001);
+const PORT = process.env.PORT !== undefined && process.env.PORT !== ''
+  ? Number(process.env.PORT)
+  : process.env.NODE_ENV === 'production' ? 3000 : 3001;
 const FLEET_SYNC_TOKEN = process.env.FLEET_SYNC_TOKEN || '';
 const RAW_DB_URL = process.env.FLEET_DB_URL || process.env.DATABASE_URL || '';
 const MAX_MODEL_SIZE = 25 * 1024 * 1024;
@@ -665,6 +668,33 @@ const server = http.createServer(async (req, res) => {
 
   const url = new URL(req.url || '/', `http://localhost:${PORT}`);
 
+  if (url.pathname === '/api/assets' && req.method === 'GET') {
+    res.writeHead(200, { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify({ assets: listAssets() }));
+    return;
+  }
+
+  if (url.pathname === '/api/assets' && req.method !== 'GET' && req.method !== 'OPTIONS') {
+    jsonError(res, 405, corsHeaders, 'Method not allowed');
+    return;
+  }
+
+  const assetFileMatch = url.pathname.match(/^\/api\/assets\/([^/]+)$/);
+  if (assetFileMatch && req.method === 'GET') {
+    const filePath = resolveAssetFile(assetFileMatch[1]);
+    if (!filePath) {
+      jsonError(res, 404, corsHeaders, 'Not found');
+      return;
+    }
+    serveStaticFile(res, filePath);
+    return;
+  }
+
+  if (assetFileMatch && req.method !== 'GET' && req.method !== 'OPTIONS') {
+    jsonError(res, 405, corsHeaders, 'Method not allowed');
+    return;
+  }
+
   if (url.pathname === '/api/health' && req.method === 'GET') {
     res.writeHead(200, { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     res.end(
@@ -1015,4 +1045,9 @@ async function main(): Promise<void> {
   });
 }
 
-main().catch(console.error);
+const entry = process.argv[1] ? path.resolve(process.argv[1]) : '';
+if (entry === fileURLToPath(import.meta.url)) {
+  main().catch(console.error);
+}
+
+export { server, main };

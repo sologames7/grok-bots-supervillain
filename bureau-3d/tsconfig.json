@@ -21,6 +21,6 @@
     },
     "baseUrl": "."
   },
-  "include": ["src", "server", "cursor", "api"],
+  "include": ["src", "server", "cursor", "api", "tests", "vitest.config.ts"],
   "exclude": ["node_modules", "dist"]
 }

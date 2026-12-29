@@ -1,3 +1,5 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { BotAgent, CrewMember, FleetCounts, AggregateQuota, SceneNode, CameraPreset, MiiAppearance, HairStyle, Accessory, Expression } from '@/types';
 import { CAMERA_PRESETS, DEFAULT_MII, ZONE_COLORS, POLE_COLORS, isPoleColor, poleHex, bioBaseLines, bioExploits } from '@/types';
 
@@ -25,6 +27,7 @@ export function createTopBar(
       <button type="button" class="mode-btn active" data-view="ship">Bateau</button>
       <button type="button" class="mode-btn" data-view="hq">QG</button>
     </div>
+    <button type="button" class="mode-btn assets-toggle">Assets</button>
     <div class="top-bar-stats">
       <span class="stat active"><span class="count">0</span> Active</span>
       <span class="stat idle"><span class="count">0</span> Idle</span>
@@ -712,5 +715,138 @@ export function createInspectorPanel(
       focusedAgentId = null;
       panel.classList.add('hidden');
     },
+  };
+}
+
+interface AssetItem {
+  name: string;
+  size: number;
+  date: string;
+  type: string;
+}
+
+function formatSize(size: number): string {
+  if (size < 1024) return `${size} o`;
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} Ko`;
+  return `${(size / (1024 * 1024)).toFixed(1)} Mo`;
+}
+
+export function createAssetsPanel(container: HTMLElement): void {
+  const panel = document.createElement('div');
+  panel.className = 'assets-panel hidden';
+  panel.innerHTML = `
+    <div class="assets-head">
+      <strong>Assets</strong>
+      <button type="button" class="assets-close" aria-label="Fermer">×</button>
+    </div>
+    <p class="assets-empty">Aucun fichier</p>
+    <ul class="assets-list"></ul>
+    <div class="assets-preview hidden">
+      <canvas class="assets-canvas" width="320" height="220"></canvas>
+      <p class="assets-preview-note"></p>
+    </div>
+  `;
+  container.appendChild(panel);
+
+  const list = panel.querySelector('.assets-list') as HTMLElement;
+  const empty = panel.querySelector('.assets-empty') as HTMLElement;
+  const preview = panel.querySelector('.assets-preview') as HTMLElement;
+  const canvas = panel.querySelector('.assets-canvas') as HTMLCanvasElement;
+  const note = panel.querySelector('.assets-preview-note') as HTMLElement;
+  let previewStop: (() => void) | null = null;
+
+  const closePreview = () => {
+    previewStop?.();
+    previewStop = null;
+    preview.classList.add('hidden');
+  };
+
+  const open = async () => {
+    panel.classList.remove('hidden');
+    closePreview();
+    list.replaceChildren();
+    try {
+      const response = await fetch('/api/assets', { cache: 'no-store' });
+      const data = await response.json();
+      const assets: AssetItem[] = Array.isArray(data?.assets) ? data.assets : [];
+      empty.hidden = assets.length > 0;
+      empty.textContent = assets.length > 0 ? '' : 'Aucun fichier';
+      for (const asset of assets) {
+        const item = document.createElement('li');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'asset-row';
+        const name = document.createElement('span');
+        name.className = 'asset-name';
+        name.textContent = asset.name;
+        const meta = document.createElement('span');
+        meta.className = 'asset-meta';
+        meta.textContent = `${asset.type} · ${formatSize(asset.size)} · ${asset.date.slice(0, 10)}`;
+        button.append(name, meta);
+        button.addEventListener('click', () => {
+          if (asset.type !== 'glb') {
+            closePreview();
+            preview.classList.remove('hidden');
+            canvas.hidden = true;
+            note.textContent = 'Aperçu disponible seulement pour les .glb';
+            return;
+          }
+          canvas.hidden = false;
+          note.textContent = asset.name;
+          preview.classList.remove('hidden');
+          previewStop?.();
+          previewStop = previewGlb(canvas, `/api/assets/${encodeURIComponent(asset.name)}`);
+        });
+        item.appendChild(button);
+        list.appendChild(item);
+      }
+    } catch {
+      empty.hidden = false;
+      empty.textContent = 'Liste indisponible';
+    }
+  };
+
+  container.querySelector('.assets-toggle')?.addEventListener('click', () => {
+    if (panel.classList.contains('hidden')) void open();
+    else {
+      closePreview();
+      panel.classList.add('hidden');
+    }
+  });
+  panel.querySelector('.assets-close')?.addEventListener('click', () => {
+    closePreview();
+    panel.classList.add('hidden');
+  });
+}
+
+function previewGlb(canvas: HTMLCanvasElement, url: string): () => void {
+  let stopped = false;
+  let frame = 0;
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+  renderer.setClearColor(0x0b1220, 1);
+  renderer.setSize(canvas.clientWidth || 320, canvas.clientHeight || 220, false);
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(40, (canvas.clientWidth || 320) / (canvas.clientHeight || 220), 0.1, 100);
+  camera.position.set(2.4, 1.6, 2.8);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x334155, 1.1));
+  const loader = new GLTFLoader();
+  loader.load(url, (gltf) => {
+    if (stopped) return;
+    scene.add(gltf.scene);
+    const box = new THREE.Box3().setFromObject(gltf.scene);
+    const center = box.getCenter(new THREE.Vector3());
+    gltf.scene.position.sub(center);
+  });
+  const tick = () => {
+    if (stopped) return;
+    scene.rotation.y += 0.01;
+    renderer.render(scene, camera);
+    frame = requestAnimationFrame(tick);
+  };
+  tick();
+  return () => {
+    stopped = true;
+    cancelAnimationFrame(frame);
+    renderer.dispose();
   };
 }
