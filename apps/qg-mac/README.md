@@ -35,6 +35,14 @@ swift test
 
 L'app produite est `apps/qg-mac/dist/QG.app`, signée ad hoc.
 
+Sur un Mac Intel, produire un binaire universel :
+
+```bash
+UNIVERSAL=1 ./Scripts/assemble-app.sh
+```
+
+Le workflow CI essaie `macos-15`, `macos-14` puis `macos-13` (Intel, binaire universel). Le premier job qui réussit publie `QG-macOS.zip`. Un run annulé faute de runner n'est pas un succès.
+
 Captures démo (ImageRenderer) puis GIF :
 
 ```bash
@@ -46,7 +54,7 @@ swift run -c release QGSnapshots dist/snapshots
 
 L'archive CI n'est pas notariée par Apple. macOS peut bloquer le premier lancement. Un geste par étape :
 
-1. Télécharger `QG-macOS.zip` depuis l'artefact du workflow **QG macOS**.
+1. Télécharger `QG-macOS.zip` depuis l'artefact du workflow **QG macOS**, ou depuis le build produit hors CI si celui-ci est fourni.
 2. Double-cliquer le zip pour extraire `QG.app`.
 3. Placer `QG.app` dans le dossier Applications, ou le laisser dans Téléchargements.
 4. Maintenir la touche Contrôle et cliquer `QG.app` (ou clic droit).

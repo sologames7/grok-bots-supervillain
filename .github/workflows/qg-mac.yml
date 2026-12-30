@@ -19,7 +19,13 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-14, macos-13]
+    continue-on-error: true
+    timeout-minutes: 30
+    runs-on: ${{ matrix.os }}
     defaults:
       run:
         working-directory: apps/qg-mac
@@ -27,42 +33,104 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Build
-        run: swift build -c release
-        timeout-minutes: 20
+        run: |
+          if [ "${{ matrix.os }}" = "macos-13" ]; then
+            swift build -c release --arch arm64 --arch x86_64
+          else
+            swift build -c release
+          fi
 
       - name: Test
         run: swift test
-        timeout-minutes: 20
 
       - name: Assemble and ad-hoc sign QG.app
         run: |
           chmod +x Scripts/assemble-app.sh Scripts/make-gif.sh
-          ./Scripts/assemble-app.sh
+          if [ "${{ matrix.os }}" = "macos-13" ]; then
+            UNIVERSAL=1 ./Scripts/assemble-app.sh
+          else
+            ./Scripts/assemble-app.sh
+          fi
           codesign -dv --verbose=2 dist/QG.app
-          ditto -c -k --keepParent dist/QG.app dist/QG-macOS.zip
+          lipo -info dist/QG.app/Contents/MacOS/QG || true
+          ditto -c -k --keepParent dist/QG.app "dist/QG-macOS-${{ matrix.os }}.zip"
 
       - name: Render demo snapshots and GIF
         run: |
           mkdir -p dist/snapshots
-          swift run -c release QGSnapshots dist/snapshots
+          if [ "${{ matrix.os }}" = "macos-13" ]; then
+            swift run -c release --arch arm64 --arch x86_64 QGSnapshots dist/snapshots
+          else
+            swift run -c release QGSnapshots dist/snapshots
+          fi
           if ! command -v ffmpeg >/dev/null 2>&1; then
             brew install ffmpeg
           fi
           ./Scripts/make-gif.sh dist/snapshots dist/qg-demo.gif
           ls -la dist dist/snapshots
 
+      - name: Upload runner artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: QG-macOS-${{ matrix.os }}
+          path: |
+            apps/qg-mac/dist/QG-macOS-${{ matrix.os }}.zip
+            apps/qg-mac/dist/qg-demo.gif
+            apps/qg-mac/dist/snapshots/*.png
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download matrix artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+        continue-on-error: true
+
+      - name: Publish first successful QG-macOS.zip
+        run: |
+          set -euo pipefail
+          ls -la artifacts || true
+          chosen=""
+          for os in macos-15 macos-14 macos-13; do
+            candidate="$(find "artifacts/QG-macOS-${os}" -name "QG-macOS-${os}.zip" -print -quit 2>/dev/null || true)"
+            if [ -n "$candidate" ] && [ -f "$candidate" ]; then
+              chosen="$candidate"
+              echo "Using artifact from ${os}"
+              break
+            fi
+          done
+          if [ -z "$chosen" ]; then
+            echo "No successful macOS build artifact found"
+            exit 1
+          fi
+          mkdir -p dist
+          cp "$chosen" dist/QG-macOS.zip
+          gif=""
+          for os in macos-15 macos-14 macos-13; do
+            candidate="$(find "artifacts/QG-macOS-${os}" -name "qg-demo.gif" -print -quit 2>/dev/null || true)"
+            if [ -n "$candidate" ] && [ -f "$candidate" ]; then
+              gif="$candidate"
+              break
+            fi
+          done
+          if [ -n "$gif" ]; then
+            cp "$gif" dist/qg-demo.gif
+          fi
+
       - name: Upload QG-macOS.zip
         uses: actions/upload-artifact@v4
         with:
           name: QG-macOS.zip
-          path: apps/qg-mac/dist/QG-macOS.zip
+          path: dist/QG-macOS.zip
           if-no-files-found: error
 
       - name: Upload demo GIF
         uses: actions/upload-artifact@v4
         with:
           name: QG-demo-gif
-          path: |
-            apps/qg-mac/dist/qg-demo.gif
-            apps/qg-mac/dist/snapshots/*.png
+          path: dist/qg-demo.gif
           if-no-files-found: error
