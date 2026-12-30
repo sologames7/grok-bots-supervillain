@@ -205,6 +205,8 @@ def main() -> None:
         if isinstance(dispatch, dict) and dispatch.get("from") and dispatch.get("to"):
             add_dispatch(dispatch, positions)
     export_glb(output_path)
+    if not output_path.is_file() or output_path.stat().st_size == 0:
+        raise SystemExit(f"GLB export failed: {output_path}")
     print(f"Wrote {output_path}")
 
 
