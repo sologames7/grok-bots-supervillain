@@ -28,9 +28,11 @@ jobs:
 
       - name: Build
         run: swift build -c release
+        timeout-minutes: 20
 
       - name: Test
         run: swift test
+        timeout-minutes: 20
 
       - name: Assemble and ad-hoc sign QG.app
         run: |
