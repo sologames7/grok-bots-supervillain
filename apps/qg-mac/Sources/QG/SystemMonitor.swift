@@ -10,7 +10,8 @@ final class SystemMonitor {
 
     private let pathMonitor = NWPathMonitor()
     private let pathQueue = DispatchQueue(label: "app.qg.menubar.path")
-    private var observers: [NSObjectProtocol] = []
+    private var workspaceObservers: [NSObjectProtocol] = []
+    private var defaultObservers: [NSObjectProtocol] = []
     private var distributed: [NSObjectProtocol] = []
 
     func start() {
@@ -23,38 +24,53 @@ final class SystemMonitor {
         pathMonitor.start(queue: pathQueue)
 
         let workspace = NSWorkspace.shared.notificationCenter
-        observers.append(workspace.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.update { $0.isSleeping = true }
+        workspaceObservers.append(workspace.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in
+                self?.update { $0.isSleeping = true }
+            }
         })
-        observers.append(workspace.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.update { $0.isSleeping = false }
+        workspaceObservers.append(workspace.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in
+                self?.update { $0.isSleeping = false }
+            }
         })
-        observers.append(workspace.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.update { $0.isSleeping = true }
+        workspaceObservers.append(workspace.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in
+                self?.update { $0.isSleeping = true }
+            }
         })
-        observers.append(workspace.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.update { $0.isSleeping = false }
+        workspaceObservers.append(workspace.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in
+                self?.update { $0.isSleeping = false }
+            }
         })
 
-        observers.append(NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
-            self?.update { $0.isLowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled }
+        defaultObservers.append(NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in
+                self?.update { $0.isLowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled }
+            }
         })
 
         let dist = DistributedNotificationCenter.default()
         distributed.append(dist.addObserver(forName: NSNotification.Name("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in
-            self?.update { $0.isScreenLocked = true }
+            Task { @MainActor in
+                self?.update { $0.isScreenLocked = true }
+            }
         })
         distributed.append(dist.addObserver(forName: NSNotification.Name("com.apple.screenIsUnlocked"), object: nil, queue: .main) { [weak self] _ in
-            self?.update { $0.isScreenLocked = false }
+            Task { @MainActor in
+                self?.update { $0.isScreenLocked = false }
+            }
         })
     }
 
     func stop() {
         pathMonitor.cancel()
-        observers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }
-        observers.forEach { NotificationCenter.default.removeObserver($0) }
+        workspaceObservers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }
+        defaultObservers.forEach { NotificationCenter.default.removeObserver($0) }
         distributed.forEach { DistributedNotificationCenter.default().removeObserver($0) }
-        observers.removeAll()
+        workspaceObservers.removeAll()
+        defaultObservers.removeAll()
         distributed.removeAll()
     }
 

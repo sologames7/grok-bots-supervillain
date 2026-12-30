@@ -41,7 +41,7 @@ Sur un Mac Intel, produire un binaire universel :
 UNIVERSAL=1 ./Scripts/assemble-app.sh
 ```
 
-Le workflow CI essaie `macos-15`, `macos-14` puis `macos-13` (Intel, binaire universel). Le premier job qui réussit publie `QG-macOS.zip`. Un run annulé faute de runner n'est pas un succès.
+Le workflow CI essaie `macos-15`, `macos-26` puis `macos-15-intel` (Intel, binaire universel). `macos-14` et `macos-13` ne sont plus fournis par GitHub. Le premier job qui réussit publie `QG-macOS.zip`. Un run annulé faute de runner n'est pas un succès.
 
 Captures démo (ImageRenderer) puis GIF :
 

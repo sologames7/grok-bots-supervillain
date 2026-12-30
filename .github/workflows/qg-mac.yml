@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: qg-mac-${{ github.head_ref || github.ref_name }}
+  group: qg-mac-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-14, macos-13]
+        os: [macos-15, macos-26, macos-15-intel]
     continue-on-error: true
     timeout-minutes: 30
     runs-on: ${{ matrix.os }}
@@ -34,7 +34,7 @@ jobs:
 
       - name: Build
         run: |
-          if [ "${{ matrix.os }}" = "macos-13" ]; then
+          if [ "$(uname -m)" = "x86_64" ]; then
             swift build -c release --arch arm64 --arch x86_64
           else
             swift build -c release
@@ -46,7 +46,7 @@ jobs:
       - name: Assemble and ad-hoc sign QG.app
         run: |
           chmod +x Scripts/assemble-app.sh Scripts/make-gif.sh
-          if [ "${{ matrix.os }}" = "macos-13" ]; then
+          if [ "$(uname -m)" = "x86_64" ]; then
             UNIVERSAL=1 ./Scripts/assemble-app.sh
           else
             ./Scripts/assemble-app.sh
@@ -59,7 +59,7 @@ jobs:
       - name: Render demo snapshots and GIF
         run: |
           mkdir -p dist/snapshots
-          if [ "${{ matrix.os }}" = "macos-13" ]; then
+          if [ "$(uname -m)" = "x86_64" ]; then
             swift run -c release --arch arm64 --arch x86_64 QGSnapshots dist/snapshots
           else
             swift run -c release QGSnapshots dist/snapshots
@@ -112,7 +112,7 @@ jobs:
           set -euo pipefail
           ls -la artifacts || true
           chosen=""
-          for os in macos-15 macos-14 macos-13; do
+          for os in macos-15 macos-26 macos-15-intel; do
             candidate="$(find "artifacts/QG-macOS-${os}" -name "QG-macOS-${os}.zip" -print -quit 2>/dev/null || true)"
             if [ -n "$candidate" ] && [ -f "$candidate" ]; then
               chosen="$candidate"
@@ -127,7 +127,7 @@ jobs:
           mkdir -p dist
           cp "$chosen" dist/QG-macOS.zip
           gif=""
-          for os in macos-15 macos-14 macos-13; do
+          for os in macos-15 macos-26 macos-15-intel; do
             candidate="$(find "artifacts/QG-macOS-${os}" -name "qg-demo.gif" -print -quit 2>/dev/null || true)"
             if [ -n "$candidate" ] && [ -f "$candidate" ]; then
               gif="$candidate"
