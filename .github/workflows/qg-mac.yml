@@ -54,6 +54,7 @@ jobs:
           codesign -dv --verbose=2 dist/QG.app
           lipo -info dist/QG.app/Contents/MacOS/QG || true
           ditto -c -k --keepParent dist/QG.app "dist/QG-macOS-${{ matrix.os }}.zip"
+          cp "dist/QG-macOS-${{ matrix.os }}.zip" dist/QG-macOS.zip
 
       - name: Render demo snapshots and GIF
         run: |
@@ -77,6 +78,22 @@ jobs:
             apps/qg-mac/dist/QG-macOS-${{ matrix.os }}.zip
             apps/qg-mac/dist/qg-demo.gif
             apps/qg-mac/dist/snapshots/*.png
+          if-no-files-found: error
+
+      - name: Upload QG-macOS.zip from first successful runner
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: QG-macOS.zip
+          path: apps/qg-mac/dist/QG-macOS.zip
+          if-no-files-found: error
+
+      - name: Upload demo GIF from first successful runner
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: QG-demo-gif
+          path: apps/qg-mac/dist/qg-demo.gif
           if-no-files-found: error
 
   publish:
@@ -127,6 +144,7 @@ jobs:
           name: QG-macOS.zip
           path: dist/QG-macOS.zip
           if-no-files-found: error
+          overwrite: true
 
       - name: Upload demo GIF
         uses: actions/upload-artifact@v4
@@ -134,3 +152,4 @@ jobs:
           name: QG-demo-gif
           path: dist/qg-demo.gif
           if-no-files-found: error
+          overwrite: true
