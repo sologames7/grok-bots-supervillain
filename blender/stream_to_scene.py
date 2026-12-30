@@ -95,10 +95,18 @@ def layout_raft(bots: list[dict]) -> dict[str, tuple[float, float, float]]:
     return positions
 
 
+def pick_render_engine(scene: bpy.types.Scene) -> None:
+    available = {item.identifier for item in scene.render.bl_rna.properties["engine"].enum_items}
+    for name in ("BLENDER_EEVEE", "BLENDER_EEVEE_NEXT", "CYCLES"):
+        if name in available:
+            scene.render.engine = name
+            return
+
+
 def reset_scene() -> None:
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
-    scene.render.engine = "BLENDER_EEVEE"
+    pick_render_engine(scene)
     if scene.world is None:
         scene.world = bpy.data.worlds.new("World")
 

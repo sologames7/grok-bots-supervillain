@@ -45,7 +45,9 @@ jobs:
       - run: npx tsx scripts/write-stream-snapshot.ts
       - name: Install Blender
         run: |
-          curl -fsSL -o /tmp/blender.tar.xz https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz
+          curl -fL --retry 3 -o /tmp/blender.tar.xz https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz \
+            || curl -fL --retry 3 -o /tmp/blender.tar.xz https://ftp.halifax.rwth-aachen.de/blender/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz
+          file /tmp/blender.tar.xz | grep -q 'XZ compressed'
           sudo mkdir -p /opt/blender
           sudo tar -xJf /tmp/blender.tar.xz -C /opt/blender --strip-components=1
           echo "/opt/blender" >> "$GITHUB_PATH"
