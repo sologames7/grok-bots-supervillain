@@ -35,7 +35,7 @@ jobs:
       - name: Build
         run: |
           if [ "$(uname -m)" = "x86_64" ]; then
-            swift build -c release --arch arm64 --arch x86_64
+            swift build -c release --product QG --arch arm64 --arch x86_64
           else
             swift build -c release
           fi
@@ -59,11 +59,7 @@ jobs:
       - name: Render demo snapshots and GIF
         run: |
           mkdir -p dist/snapshots
-          if [ "$(uname -m)" = "x86_64" ]; then
-            swift run -c release --arch arm64 --arch x86_64 QGSnapshots dist/snapshots
-          else
-            swift run -c release QGSnapshots dist/snapshots
-          fi
+          swift run -c release QGSnapshots dist/snapshots
           if ! command -v ffmpeg >/dev/null 2>&1; then
             brew install ffmpeg
           fi
