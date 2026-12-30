@@ -1003,8 +1003,148 @@ html, body {
   background: rgba(255, 255, 255, 0.3);
 }
 
-.assets-toggle {
+.assets-toggle,
+.console-toggle {
   flex: 0 0 auto;
+}
+
+.console-panel {
+  position: absolute;
+  top: 148px;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  z-index: 9;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 16px;
+  background: rgba(6, 16, 28, 0.94);
+  border: 1px solid rgba(62, 198, 216, 0.55);
+  box-shadow: 0 0 28px rgba(62, 198, 216, 0.18);
+  color: #dff7fb;
+}
+
+.console-panel.hidden {
+  display: none;
+}
+
+.console-head,
+.console-form {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.console-close,
+.console-send {
+  border: 0;
+  border-radius: 8px;
+  background: rgba(62, 198, 216, 0.18);
+  color: #dff7fb;
+}
+
+.console-close {
+  width: 32px;
+  height: 32px;
+  font-size: 20px;
+}
+
+.console-label,
+.console-status,
+.console-empty {
+  font-size: 12px;
+  color: #9fd6e0;
+}
+
+.console-bot,
+.console-input {
+  width: 100%;
+  border-radius: 8px;
+  border: 1px solid rgba(62, 198, 216, 0.35);
+  background: rgba(4, 10, 18, 0.9);
+  color: #dff7fb;
+}
+
+.console-bot {
+  margin-top: 4px;
+  padding: 8px;
+}
+
+.console-thread {
+  flex: 1;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.console-line {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  max-width: 92%;
+}
+
+.console-line.out {
+  align-self: flex-end;
+  background: rgba(62, 198, 216, 0.22);
+}
+
+.console-line.in {
+  align-self: flex-start;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.console-form {
+  align-items: stretch;
+}
+
+.console-input {
+  flex: 1;
+  padding: 8px;
+  resize: none;
+}
+
+.console-send {
+  padding: 0 14px;
+}
+
+.console-send:disabled,
+.console-input:disabled {
+  opacity: 0.45;
+}
+
+.console-status.offline {
+  color: #e7c27a;
+}
+
+.walk-joystick {
+  position: absolute;
+  left: 18px;
+  bottom: 18px;
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  border: 1px solid rgba(62, 198, 216, 0.4);
+  background: rgba(6, 16, 28, 0.45);
+  z-index: 6;
+}
+
+.walk-joystick.hidden {
+  display: none;
+}
+
+.walk-knob {
+  position: absolute;
+  left: 30px;
+  top: 30px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: rgba(62, 198, 216, 0.75);
 }
 
 .assets-panel {

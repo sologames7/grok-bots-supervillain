@@ -88,6 +88,7 @@ export class ShipDeck {
   readonly group = new THREE.Group();
   private cards = new THREE.Group();
   private holo: THREE.Mesh[] = [];
+  private labels: THREE.Sprite[] = [];
   private raft = new RaftModules();
 
   constructor() {
@@ -177,6 +178,7 @@ export class ShipDeck {
     const pontLabel = labelSprite('Pont', '#d7c4a0');
     pontLabel.position.set(0.2, 2.5, 4.8);
     this.group.add(pontLabel);
+    this.labels.push(visionLabel, bureauLabel, pontLabel);
 
     const lamp = new THREE.PointLight(AMBER, 1.1, 16, 2);
     lamp.position.set(0, 3.2, 1);
@@ -260,6 +262,23 @@ export class ShipDeck {
       card.position.set(-1.5, 2.15 + index * 0.15, 2.5 + index * 0.35);
       this.cards.add(card);
     });
+  }
+
+  setWalkLabels(visible: boolean): void {
+    this.labels.forEach((label) => {
+      label.visible = visible;
+    });
+  }
+
+  walkColliders(): Array<{ minX: number; maxX: number; minZ: number; maxZ: number }> {
+    return [
+      { minX: -4.55, maxX: -4.02, minZ: -9.5, maxZ: 10.5 },
+      { minX: 4.02, maxX: 4.55, minZ: -9.5, maxZ: 10.5 },
+      { minX: -4.4, maxX: 4.4, minZ: 10.15, maxZ: 10.7 },
+      { minX: -3.4, maxX: 3.4, minZ: -10.6, maxZ: -9.45 },
+      { minX: -0.3, maxX: 0.3, minZ: 0.9, maxZ: 1.5 },
+      { minX: -3.3, maxX: 0.3, minZ: -0.95, maxZ: 1.75 },
+    ];
   }
 
   dispose(): void {
