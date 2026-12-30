@@ -1,4 +1,5 @@
 import AppKit
+import Metal
 import SwiftUI
 import XCTest
 import QGCore
@@ -7,6 +8,11 @@ import QGUI
 final class SnapshotRenderTests: XCTestCase {
     @MainActor
     func testImageRendererWritesDemoPNGs() throws {
+        // Les runners Intel GitHub peuvent faire planter Metal dans ImageRenderer.
+        try XCTSkipIf(
+            MTLCreateSystemDefaultDevice() == nil,
+            "ImageRenderer exige un périphérique Metal"
+        )
         let output = FileManager.default.temporaryDirectory.appendingPathComponent("qg-snapshots-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: output) }
