@@ -95,6 +95,10 @@ export class RaftModules {
     this.cradle.visible = false;
   }
 
+  setLabelsVisible(visible: boolean): void {
+    this.labels.visible = visible;
+  }
+
   sync(agents: BotAgent[]): void {
     const layout = layoutRaft(agents);
     const grew = layout.modules.some((module) => module.posts.length > (this.previousCounts.get(module.pole) ?? 0));

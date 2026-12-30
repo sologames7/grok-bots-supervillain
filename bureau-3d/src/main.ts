@@ -13,6 +13,13 @@ import {
 import { createConsolePanel } from './components/ConsolePanel';
 import { createFleetStore } from './hooks/useFleet';
 import { LiveBinding, createLiveToggle } from './stream/liveBinding';
+import {
+  readDemoWanted,
+  releaseScreenWakeLock,
+  requestScreenWakeLock,
+  writeDemoWanted,
+  type WakeLockSentinelLike,
+} from './demo/demoMode';
 import { getModelUrl, getFallbackModelUrl, updateAgent } from './utils/api';
 import type { CameraPreset, SceneNode, FleetData, BotAgent, MiiAppearance } from './types';
 import { teamExploitCount } from './types';
@@ -99,11 +106,62 @@ async function main(): Promise<void> {
     host: scene,
     overlay: uiContainer,
   });
+  let liveToggle: { setEnabled: (enabled: boolean) => void } | null = null;
   const topBarEl = uiContainer.querySelector('.top-bar');
   if (topBarEl instanceof HTMLElement) {
-    createLiveToggle(topBarEl, (enabled) => {
+    liveToggle = createLiveToggle(topBarEl, (enabled) => {
       void liveBinding.setEnabled(enabled);
     });
+  }
+
+  const demoButton = document.createElement('button');
+  demoButton.type = 'button';
+  demoButton.className = 'demo-fab';
+  demoButton.textContent = 'Démo';
+  uiContainer.appendChild(demoButton);
+
+  let demoOn = false;
+  let wakeLock: WakeLockSentinelLike | null = null;
+
+  const holdScreen = async () => {
+    if (!demoOn || document.visibilityState !== 'visible') return;
+    wakeLock = await requestScreenWakeLock(navigator);
+  };
+
+  const setDemo = async (enabled: boolean) => {
+    demoOn = enabled;
+    writeDemoWanted(window.localStorage, enabled);
+    demoButton.textContent = enabled ? 'Quitter' : 'Démo';
+    demoButton.classList.toggle('active', enabled);
+    demoButton.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+    uiContainer.classList.toggle('demo-mode', enabled);
+    liveBinding.setDemoPresentation(enabled);
+    scene.setCinematic(enabled);
+    liveToggle?.setEnabled(enabled);
+    await liveBinding.setEnabled(enabled);
+    if (enabled) {
+      await holdScreen();
+      return;
+    }
+    await releaseScreenWakeLock(wakeLock);
+    wakeLock = null;
+    if (new URLSearchParams(window.location.search).get('demo') === '1') {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('demo');
+      window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+    }
+  };
+
+  demoButton.addEventListener('click', () => {
+    void setDemo(!demoOn);
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (demoOn && document.visibilityState === 'visible') void holdScreen();
+  });
+
+  if (readDemoWanted(window.location.search, window.localStorage)) {
+    void setDemo(true);
   }
 
   const fleetList = createFleetList(

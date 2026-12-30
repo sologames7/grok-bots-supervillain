@@ -24,6 +24,8 @@ export class SceneManager {
   private freeFly: FreeFlyControls;
   private walk: WalkControls;
   private cameraMode: CameraMode = 'orbit';
+  private cinematic = false;
+  private cinematicAngle = 0.4;
   private loader: GLTFLoader;
   private raycaster: THREE.Raycaster;
   private mouse: THREE.Vector2;
@@ -219,7 +221,8 @@ export class SceneManager {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height);
-    if (!this.userMovedCamera && this.cameraMode !== 'walk') this.frameDefaultCamera();
+    if (this.cinematic) this.advanceCinematic(0);
+    else if (!this.userMovedCamera && this.cameraMode !== 'walk') this.frameDefaultCamera();
   };
 
   private handlePointerDown = (event: PointerEvent): void => {
@@ -363,7 +366,9 @@ export class SceneManager {
 
     this.pollGamepad(dt);
 
-    if (this.cameraMode === 'orbit') {
+    if (this.cinematic) {
+      this.advanceCinematic(dt);
+    } else if (this.cameraMode === 'orbit') {
       this.controls.update();
     } else if (this.cameraMode === 'walk') {
       this.walk.update(dt);
@@ -717,6 +722,32 @@ export class SceneManager {
 
   getCameraMode(): CameraMode {
     return this.cameraMode;
+  }
+
+  setCinematic(enabled: boolean): void {
+    this.cinematic = enabled;
+    this.ship.setPoleLabelsVisible(!enabled);
+    if (enabled) {
+      if (this.cameraMode !== 'orbit') this.setCameraMode('orbit');
+      this.controls.enabled = false;
+      this.advanceCinematic(0);
+      return;
+    }
+    this.controls.enabled = this.cameraMode === 'orbit';
+    this.frameDefaultCamera();
+  }
+
+  private advanceCinematic(dt: number): void {
+    this.cinematicAngle += dt * 0.11;
+    const portrait = this.container.clientWidth < this.container.clientHeight;
+    const radius = portrait ? 36 : 18;
+    const height = portrait ? 18 : 10;
+    this.camera.position.set(
+      Math.sin(this.cinematicAngle) * radius,
+      height,
+      Math.cos(this.cinematicAngle) * radius + 1.2
+    );
+    this.camera.lookAt(0, 0.9, 1.1);
   }
 
   setView(view: SceneView): void {

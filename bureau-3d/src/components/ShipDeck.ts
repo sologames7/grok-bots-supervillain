@@ -264,6 +264,10 @@ export class ShipDeck {
     });
   }
 
+  setPoleLabelsVisible(visible: boolean): void {
+    this.raft.setLabelsVisible(visible);
+  }
+
   setWalkLabels(visible: boolean): void {
     this.labels.forEach((label) => {
       label.visible = visible;

@@ -1,0 +1,9 @@
+{
+  "name": "Bureau 3D",
+  "short_name": "Bureau",
+  "start_url": "/?demo=1",
+  "display": "standalone",
+  "background_color": "#070b12",
+  "theme_color": "#070b12",
+  "lang": "fr"
+}

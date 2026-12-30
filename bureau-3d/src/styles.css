@@ -1235,6 +1235,60 @@ html, body {
   }
 }
 
+.demo-fab {
+  position: absolute;
+  left: 50%;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 120;
+  min-width: 168px;
+  min-height: 56px;
+  padding: 0 28px;
+  border: 0;
+  border-radius: 999px;
+  background: #f5d76e;
+  color: #1a1208;
+  font-size: 20px;
+  font-weight: 700;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.demo-fab.active {
+  background: #1b2838;
+  color: #f8fafc;
+  border: 1px solid rgba(245, 215, 110, 0.7);
+}
+
+.demo-badge {
+  position: absolute;
+  top: 188px;
+  left: 12px;
+  z-index: 130;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(245, 215, 110, 0.18);
+  color: #f5d76e;
+  font-size: 11px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.demo-badge.hidden {
+  display: none;
+}
+
+#ui.demo-mode .right-panel,
+#ui.demo-mode .left-panel,
+#ui.demo-mode .pole-legend,
+#ui.demo-mode .freefly-hint,
+#ui.demo-mode .fleet-stream-toggle {
+  display: none;
+}
+
+#ui.demo-mode .fleet-stream-hud {
+  top: 168px;
+}
+
 .fleet-stream-toggle.active {
   background: rgba(34, 197, 94, 0.28);
   color: #dcfce7;

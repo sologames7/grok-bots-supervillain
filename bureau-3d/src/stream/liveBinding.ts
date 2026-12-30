@@ -10,6 +10,7 @@ import {
   type StreamDispatch,
   type StreamEvent,
 } from '../../stream/schema';
+import { reconnectDelay } from '../demo/demoMode';
 
 export interface LiveSceneHost {
   getScene: () => THREE.Scene;
@@ -66,7 +67,14 @@ export class LiveBinding {
   private thoughtTouched = new Map<string, number>();
   private loader = new GLTFLoader();
   private hud: HTMLElement;
+  private badge: HTMLElement;
   private loaded = false;
+  private reconnectAttempt = 0;
+  private reconnectTimer = 0;
+  private demoTimer = 0;
+  private demoPass = 0;
+  private sawDelta = false;
+  private fallbackTimer = 0;
 
   constructor(options: LiveBindingOptions) {
     this.host = options.host;
@@ -83,7 +91,13 @@ export class LiveBinding {
     this.hud.setAttribute('aria-live', 'polite');
     this.overlay.appendChild(this.hud);
 
+    this.badge = document.createElement('div');
+    this.badge.className = 'demo-badge hidden';
+    this.badge.textContent = 'Démo';
+    this.overlay.appendChild(this.badge);
+
     this.host.addFrameListener((time) => this.tick(time));
+    document.addEventListener('visibilitychange', this.handleVisibility);
   }
 
   isEnabled(): boolean {
@@ -93,60 +107,97 @@ export class LiveBinding {
   async setEnabled(enabled: boolean): Promise<void> {
     this.enabled = enabled;
     this.root.visible = enabled;
-    if (!enabled) this.demoMode = false;
     this.hud.classList.toggle('hidden', !enabled);
     this.bubbles.forEach((bubble) => bubble.classList.toggle('hidden', !enabled));
     if (!enabled) {
+      this.stopDemoLoop();
+      this.badge.classList.add('hidden');
+      this.demoMode = false;
       this.disconnect();
       return;
     }
     if (!this.loaded) {
       await this.loadGlb();
     }
-    this.demoMode = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('demo') === '1';
+    this.sawDelta = false;
     await this.refreshSnapshot();
     this.connect();
-    this.maybePlayDemo();
+    this.scheduleDemoFallback();
   }
 
-  private maybePlayDemo(): void {
-    if (typeof window === 'undefined') return;
-    if (!this.demoMode) return;
-    if (this.snapshot) {
-      this.snapshot = { ...this.snapshot, dispatches: [] };
-      this.applySnapshot(this.snapshot, this.snapshot);
+  setDemoPresentation(enabled: boolean): void {
+    this.overlay.classList.toggle('demo-mode', enabled);
+  }
+
+  private scheduleDemoFallback(): void {
+    window.clearTimeout(this.fallbackTimer);
+    const empty = !this.snapshot || this.snapshot.bots.length === 0;
+    if (empty) {
+      this.startDemoLoop();
+      return;
     }
+    this.fallbackTimer = window.setTimeout(() => {
+      if (!this.enabled || this.sawDelta) return;
+      this.startDemoLoop();
+    }, 2500);
+  }
+
+  private startDemoLoop(): void {
+    if (!this.enabled || this.demoMode) return;
+    this.demoMode = true;
+    this.badge.classList.remove('hidden');
+    this.playDemoPass();
+  }
+
+  private stopDemoLoop(): void {
+    window.clearTimeout(this.demoTimer);
+    window.clearTimeout(this.fallbackTimer);
+    this.demoTimer = 0;
+    this.fallbackTimer = 0;
+  }
+
+  private playDemoPass(): void {
+    if (!this.enabled || !this.demoMode) return;
+    if (!this.snapshot) return;
+    this.demoPass += 1;
+    const stamp = Date.now() + this.demoPass;
+    this.snapshot = { ...this.snapshot, dispatches: [] };
+    this.applySnapshot(this.snapshot, this.snapshot);
     const steps: StreamEvent[][] = [
       [
-        { type: 'status', botId: 'Bot_02', ts: '2026-12-30T00:40:01.000Z', payload: { status: 'working' } },
-        { type: 'thought', botId: 'Bot_02', ts: '2026-12-30T00:40:01.100Z', payload: { thought: 'Taking the relay' } },
+        { type: 'status', botId: 'Bot_02', ts: new Date(stamp).toISOString(), payload: { status: 'working' } },
+        { type: 'thought', botId: 'Bot_02', ts: new Date(stamp + 1).toISOString(), payload: { thought: 'Taking the relay' } },
       ],
       [
-        { type: 'status', botId: 'Bot_04', ts: '2026-12-30T00:40:02.000Z', payload: { status: 'idle' } },
-        { type: 'thought', botId: 'Bot_04', ts: '2026-12-30T00:40:02.100Z', payload: { thought: 'API call cleared' } },
+        { type: 'status', botId: 'Bot_04', ts: new Date(stamp + 2).toISOString(), payload: { status: 'idle' } },
+        { type: 'thought', botId: 'Bot_04', ts: new Date(stamp + 3).toISOString(), payload: { thought: 'API call cleared' } },
       ],
       [
-        { type: 'status', botId: 'Bot_07', ts: '2026-12-30T00:40:03.000Z', payload: { status: 'working' } },
-        { type: 'thought', botId: 'Bot_07', ts: '2026-12-30T00:40:03.100Z', payload: { thought: 'Back online' } },
+        { type: 'status', botId: 'Bot_07', ts: new Date(stamp + 4).toISOString(), payload: { status: 'working' } },
+        { type: 'thought', botId: 'Bot_07', ts: new Date(stamp + 5).toISOString(), payload: { thought: 'Back online' } },
       ],
       [
-        { type: 'dispatch', botId: 'Bot_04', ts: '2026-12-30T00:40:04.000Z', payload: { from: 'Bot_04', to: 'Bot_02', task: 'Pass the watch' } },
+        { type: 'dispatch', botId: 'Bot_04', ts: new Date(stamp + 6).toISOString(), payload: { from: 'Bot_04', to: 'Bot_02', task: 'Pass the watch' } },
       ],
     ];
     steps.forEach((group, index) => {
       window.setTimeout(() => {
-        if (!this.enabled || !this.snapshot) return;
+        if (!this.enabled || !this.demoMode || !this.snapshot) return;
         const previous = this.snapshot;
         this.snapshot = group.reduce((current, event) => applyEvent(current, event), this.snapshot);
         this.applySnapshot(this.snapshot, previous);
       }, 1100 * (index + 1));
     });
+    this.demoTimer = window.setTimeout(() => this.playDemoPass(), 7200);
   }
 
   dispose(): void {
     this.disconnect();
+    this.stopDemoLoop();
+    document.removeEventListener('visibilitychange', this.handleVisibility);
     this.host.getScene().remove(this.root);
     this.hud.remove();
+    this.badge.remove();
     this.bubbles.forEach((bubble) => bubble.remove());
     this.bubbles.clear();
   }
@@ -211,17 +262,23 @@ export class LiveBinding {
       } catch {
         console.warn('Static fleet stream snapshot unavailable');
       }
+      this.startDemoLoop();
     }
   }
 
   private connect(): void {
-    this.disconnect();
+    this.disconnect(false);
     try {
       this.source = new EventSource(this.streamUrl);
     } catch {
       this.source = null;
+      this.scheduleReconnect();
       return;
     }
+
+    this.source.onopen = () => {
+      this.reconnectAttempt = 0;
+    };
 
     this.source.addEventListener('snapshot', (event) => {
       if (this.demoMode) return;
@@ -230,16 +287,22 @@ export class LiveBinding {
         const previous = this.snapshot;
         this.snapshot = snapshot;
         this.applySnapshot(snapshot, previous);
+        if (!snapshot.bots.length) this.startDemoLoop();
       } catch {
         console.warn('Invalid fleet stream snapshot');
       }
     });
 
     this.source.addEventListener('delta', (event) => {
-      if (this.demoMode) return;
       try {
         const delta = JSON.parse((event as MessageEvent).data) as StreamEvent;
         if (!this.snapshot) return;
+        this.sawDelta = true;
+        if (this.demoMode) {
+          this.demoMode = false;
+          this.stopDemoLoop();
+          this.badge.classList.add('hidden');
+        }
         const previous = this.snapshot;
         this.snapshot = applyEvent(this.snapshot, delta);
         this.applySnapshot(this.snapshot, previous);
@@ -249,11 +312,31 @@ export class LiveBinding {
     });
 
     this.source.onerror = () => {
-      console.warn('Fleet stream SSE interrupted, snapshot polling continues');
+      this.disconnect(false);
+      this.scheduleReconnect();
     };
   }
 
-  private disconnect(): void {
+  private scheduleReconnect(): void {
+    if (!this.enabled) return;
+    window.clearTimeout(this.reconnectTimer);
+    const delay = reconnectDelay(this.reconnectAttempt);
+    this.reconnectAttempt += 1;
+    this.reconnectTimer = window.setTimeout(() => {
+      if (this.enabled) this.connect();
+    }, delay);
+  }
+
+  private handleVisibility = (): void => {
+    if (!this.enabled || document.visibilityState !== 'visible') return;
+    if (!this.source || this.source.readyState === EventSource.CLOSED) {
+      this.reconnectAttempt = 0;
+      this.connect();
+    }
+  };
+
+  private disconnect(clearTimer = true): void {
+    if (clearTimer) window.clearTimeout(this.reconnectTimer);
     this.source?.close();
     this.source = null;
   }
@@ -271,7 +354,7 @@ export class LiveBinding {
       this.paintBubble(bot);
     }
     this.syncDispatches(snapshot.dispatches);
-    this.hud.textContent = `${snapshot.bots.length} bots · ${snapshot.dispatches.length} dispatch`;
+    this.hud.textContent = `${this.demoMode ? 'Démo · ' : ''}${snapshot.bots.length} bots · ${snapshot.dispatches.length} dispatch`;
   }
 
   private ensureBot(bot: StreamBot): BoundBot {
@@ -385,10 +468,12 @@ export class LiveBinding {
       depthTest: false,
       depthWrite: false,
     });
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, length, 8), material);
-    const head = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.32, 10), material);
-    shaft.position.y = length / 2;
-    head.position.y = length + 0.08;
+    const headLength = Math.min(1.7, Math.max(1.15, length * 0.28));
+    const shaftLength = Math.max(length - headLength, 0.2);
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, shaftLength, 8), material);
+    const head = new THREE.Mesh(new THREE.ConeGeometry(0.78, headLength, 16), material);
+    shaft.position.y = shaftLength / 2;
+    head.position.y = shaftLength + headLength / 2;
     group.add(shaft);
     group.add(head);
     group.position.copy(start);
@@ -416,12 +501,12 @@ export class LiveBinding {
       const bubble = this.bubbles.get(id);
       if (!bubble || bubble.classList.contains('hidden')) return;
       const world = worldAnchor(bound.object);
-      world.y += 1.15;
+      world.y += this.demoMode || this.overlay.classList.contains('demo-mode') ? 2.35 : 1.15;
       world.project(camera);
       const half = Math.max(bubble.offsetWidth / 2, 72);
       const x = Math.min(Math.max((world.x * 0.5 + 0.5) * width, half + 8), width - half - 8);
-      const y = Math.min(Math.max((-world.y * 0.5 + 0.5) * height, 120), height - 24);
-      bubble.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) translate(-50%, -120%)`;
+      const y = Math.min(Math.max((-world.y * 0.5 + 0.5) * height, 132), height - 96);
+      bubble.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) translate(-50%, -140%)`;
       bubble.style.opacity = world.z < 1 ? '1' : '0';
     });
   }

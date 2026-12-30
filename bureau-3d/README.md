@@ -69,6 +69,10 @@ The browser never receives `FLEET_SYNC_TOKEN`. In the private published app, dra
 
 `GET /api/assets` lists `.glb` and `.blend` files from `ASSETS_DIR`. The response contains the file name, size, date, and type, never an absolute path. A missing folder returns an empty list. The route does not write or delete files.
 
+## Demo mode
+
+The mobile **Démo** button, or `/?demo=1`, turns the live fleet stream on and keeps it on. The choice is stored in `localStorage`. The stream reconnects with backoff, and the page asks for a screen wake lock when the browser supports it. A missing wake lock is ignored. If the live stream is empty or sends no delta, a looping demo animates the current fleet and shows a small **Démo** badge. One more tap leaves the mode.
+
 ## Console
 
 The vision-room Console lists the stations from the current fleet. `POST /api/console/send` accepts `{ botId, text }` only for a signed-in viewer of the private app, or for `Authorization: Bearer $FLEET_SYNC_TOKEN`. Text is limited to 4 000 characters, and the route allows 8 sends per minute per caller.
