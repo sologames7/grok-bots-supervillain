@@ -10,6 +10,7 @@ import {
   createPoleLegend,
   createAssetsPanel,
 } from './components/UI';
+import { createConsolePanel } from './components/ConsolePanel';
 import { createFleetStore } from './hooks/useFleet';
 import { getModelUrl, getFallbackModelUrl, updateAgent } from './utils/api';
 import type { CameraPreset, SceneNode, FleetData, BotAgent, MiiAppearance } from './types';
@@ -45,7 +46,10 @@ async function main(): Promise<void> {
     uiContainer,
     (mode) => {
       scene.setCameraMode(mode);
-      flyHint.setVisible(mode === 'freefly');
+      flyHint.setText(mode === 'walk'
+        ? 'Marche · ZQSD/WASD · souris verrouillée · manette · joystick gauche'
+        : 'WASD/ZQSD · Clic droit regarder · Q/E haut/bas · Molette avancer');
+      flyHint.setVisible(mode === 'freefly' || mode === 'walk');
     },
     (view) => {
       scene.setView(view);
@@ -88,6 +92,7 @@ async function main(): Promise<void> {
 
   const poleLegend = createPoleLegend(uiContainer);
   createAssetsPanel(uiContainer);
+  createConsolePanel(uiContainer);
 
   const fleetList = createFleetList(
     rightPanel,
@@ -170,10 +175,12 @@ async function main(): Promise<void> {
     },
     onCycle: (direction) => cycleFigure(direction),
     onToggleMode: () => {
-      const next = scene.getCameraMode() === 'orbit' ? 'freefly' : 'orbit';
+      const current = scene.getCameraMode();
+      const next = current === 'orbit' ? 'walk' : 'orbit';
       scene.setCameraMode(next);
       topBar.setCameraMode(next);
-      flyHint.setVisible(next === 'freefly');
+      flyHint.setText('Marche · ZQSD/WASD · souris verrouillée · manette · joystick gauche');
+      flyHint.setVisible(next === 'walk');
     },
     onConnection: (connected) => {
       topBar.setGamepadConnected(connected);

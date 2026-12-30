@@ -10,8 +10,9 @@ import { HumanFigure } from './HumanFigure';
 import { FreeFlyControls } from './FreeFlyControls';
 import { ShipDeck } from './ShipDeck';
 import { GamepadInput } from './GamepadInput';
+import { WalkControls } from './WalkControls';
 
-export type CameraMode = 'orbit' | 'freefly';
+export type CameraMode = 'orbit' | 'freefly' | 'walk';
 export type SceneView = 'ship' | 'hq';
 
 export class SceneManager {
@@ -21,6 +22,7 @@ export class SceneManager {
   private renderer: THREE.WebGLRenderer;
   private controls: OrbitControls;
   private freeFly: FreeFlyControls;
+  private walk: WalkControls;
   private cameraMode: CameraMode = 'orbit';
   private loader: GLTFLoader;
   private raycaster: THREE.Raycaster;
@@ -108,6 +110,9 @@ export class SceneManager {
 
     this.freeFly = new FreeFlyControls(this.camera, this.renderer.domElement);
     this.freeFly.onUserInput = this.cancelCameraAnimation;
+    const uiRoot = document.getElementById('ui') ?? container;
+    this.walk = new WalkControls(this.camera, this.renderer.domElement, uiRoot);
+    this.walk.onUserInput = this.cancelCameraAnimation;
 
     this.loader = new GLTFLoader();
     this.raycaster = new THREE.Raycaster();
@@ -124,6 +129,7 @@ export class SceneManager {
 
     this.ship = new ShipDeck();
     this.scene.add(this.ship.group);
+    this.walk.setColliders(this.ship.walkColliders());
 
     const mobile = Math.min(window.innerWidth, window.innerHeight) < 500;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, mobile ? 1.25 : 1.75));
@@ -212,7 +218,7 @@ export class SceneManager {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height);
-    if (!this.userMovedCamera) this.frameDefaultCamera();
+    if (!this.userMovedCamera && this.cameraMode !== 'walk') this.frameDefaultCamera();
   };
 
   private handlePointerDown = (event: PointerEvent): void => {
@@ -358,6 +364,8 @@ export class SceneManager {
 
     if (this.cameraMode === 'orbit') {
       this.controls.update();
+    } else if (this.cameraMode === 'walk') {
+      this.walk.update(dt);
     } else {
       this.freeFly.update(dt);
     }
@@ -675,12 +683,26 @@ export class SceneManager {
 
     this.cancelCameraAnimation();
 
+    if (this.cameraMode === 'walk') {
+      this.walk.leave();
+      this.ship.setWalkLabels(true);
+    }
+
     if (mode === 'freefly') {
       this.controls.enabled = false;
+      this.walk.enabled = false;
       this.freeFly.enabled = true;
       this.freeFly.syncFromCamera();
+    } else if (mode === 'walk') {
+      this.controls.enabled = false;
+      this.freeFly.enabled = false;
+      this.walk.enabled = true;
+      this.walk.setColliders(this.ship.walkColliders());
+      this.ship.setWalkLabels(false);
+      this.walk.enter(2.3, 8.1, 0);
     } else {
       this.freeFly.enabled = false;
+      this.walk.enabled = false;
       const forward = new THREE.Vector3();
       this.camera.getWorldDirection(forward);
       this.controls.target.copy(this.camera.position).addScaledVector(forward, 6);
@@ -708,7 +730,12 @@ export class SceneManager {
       this.scene.fog = null;
     }
     this.userMovedCamera = false;
-    this.frameDefaultCamera();
+    if (this.cameraMode === 'walk') {
+      this.ship.setWalkLabels(view !== 'ship');
+      this.walk.enter(2.3, 8.1, 0);
+    } else {
+      this.frameDefaultCamera();
+    }
     this.updateMiis(this.lastAgents);
     this.updateCrew(this.lastCrew);
   }
@@ -784,7 +811,9 @@ export class SceneManager {
       this.cancelCameraAnimation();
     }
 
-    if (this.cameraMode === 'freefly') {
+    if (this.cameraMode === 'walk') {
+      this.walk.applyGamepad(pad.moveX, pad.moveY, pad.lookX, pad.lookY, dt);
+    } else if (this.cameraMode === 'freefly') {
       this.freeFly.applyMove(-pad.moveY, pad.moveX, pad.lift, dt);
       this.freeFly.applyLook(pad.lookX * 1.8 * dt, pad.lookY * 1.4 * dt);
       if (this.view === 'ship' && this.camera.position.y < 1.55) {

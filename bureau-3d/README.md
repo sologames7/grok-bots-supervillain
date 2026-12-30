@@ -69,6 +69,14 @@ The browser never receives `FLEET_SYNC_TOKEN`. In the private published app, dra
 
 `GET /api/assets` lists `.glb` and `.blend` files from `ASSETS_DIR`. The response contains the file name, size, date, and type, never an absolute path. A missing folder returns an empty list. The route does not write or delete files.
 
+## Console
+
+The vision-room Console lists the stations from the current fleet. `POST /api/console/send` accepts `{ botId, text }` only for a signed-in viewer of the private app, or for `Authorization: Bearer $FLEET_SYNC_TOKEN`. Text is limited to 4 000 characters, and the route allows 8 sends per minute per caller.
+
+The server relays the message to `CONSOLE_WEBHOOK_URL_<STATION>` and signs the raw JSON body with `CONSOLE_WEBHOOK_SECRET_<STATION>`. The station suffix is the station id in uppercase, with every other character replaced by `_`. The default header is `X-Console-Signature: sha256=<hmac-sha256 hex>`. `CONSOLE_WEBHOOK_SIGNATURE_HEADER` and `CONSOLE_WEBHOOK_SIGNATURE_PREFIX` change that header. A station without a URL and secret shows `pas encore branché` and the send button stays disabled.
+
+The outbound message and each bot reply are stored in Neon table `console_messages` (`id`, `bot_id`, `direction` `in|out`, `text`, `created_at`). Replies arrive on `POST /api/console/reply`, which requires the Bearer token. The panel reads `GET /api/console/thread?botId=` every 5 seconds.
+
 ## Testing Custom GLB Files
 
 1. **Drag & drop** any `.glb` file onto the viewer

@@ -5,6 +5,8 @@ import { fileURLToPath } from 'url';
 import pg from 'pg';
 import { getIdentity } from '../cursor/identity.ts';
 import { listAssets, resolveAssetFile } from '../api/assets-store.js';
+import { handleConsoleRequest } from '../api/console-handler.js';
+import { ensureConsoleTable, setConsolePool } from '../api/console-store.js';
 
 const { Pool } = pg;
 
@@ -276,6 +278,9 @@ async function initDatabase(): Promise<void> {
         updated_at TIMESTAMPTZ DEFAULT NOW()
       )
     `);
+
+      await ensureConsoleTable(pool);
+      setConsolePool(pool);
 
       console.log('Database connected and table ensured');
 
@@ -668,6 +673,42 @@ const server = http.createServer(async (req, res) => {
 
   const url = new URL(req.url || '/', `http://localhost:${PORT}`);
 
+  if (url.pathname.startsWith('/api/console/')) {
+    const viewerOk = await canPatchAgent(req);
+    const tokenOk = checkAuth(req);
+    let body: { botId?: string; text?: string } | null = null;
+    if (req.method === 'POST') {
+      try {
+        const raw = await collectBody(req, 8 * 1024);
+        body = JSON.parse(raw.toString('utf8') || '{}');
+      } catch {
+        jsonError(res, 400, corsHeaders, 'Invalid message');
+        return;
+      }
+    }
+    const query: Record<string, string> = {};
+    url.searchParams.forEach((value, key) => {
+      query[key] = value;
+    });
+    const result = await handleConsoleRequest({
+      method: req.method || 'GET',
+      pathname: url.pathname,
+      query,
+      body,
+      viewerOk,
+      tokenOk,
+      stations: fleetData.agents.map((agent) => ({ id: agent.id, label: agent.label })),
+      rateKey: req.socket.remoteAddress || 'local',
+    });
+    if (!result) {
+      jsonError(res, 404, corsHeaders, 'Not found');
+      return;
+    }
+    res.writeHead(result.status, { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify(result.body));
+    return;
+  }
+
   if (url.pathname === '/api/assets' && req.method === 'GET') {
     res.writeHead(200, { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     res.end(JSON.stringify({ assets: listAssets() }));
@@ -1040,6 +1081,7 @@ async function main(): Promise<void> {
     console.log(`Fleet SSE: GET /api/fleet/stream`);
     console.log(`Health: GET /api/health`);
     console.log(`Model API: GET /api/model/current.glb, POST /api/model`);
+    console.log(`Console: GET /api/console/stations, GET /api/console/thread, POST /api/console/send, POST /api/console/reply`);
     console.log(`Database: ${dbPool ? 'connected' : 'not configured'}`);
     console.log(`Auth: Bearer ${FLEET_SYNC_TOKEN ? '[configured]' : '[not set]'}`);
   });

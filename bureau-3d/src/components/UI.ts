@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { BotAgent, CrewMember, FleetCounts, AggregateQuota, SceneNode, CameraPreset, MiiAppearance, HairStyle, Accessory, Expression } from '@/types';
 import { CAMERA_PRESETS, DEFAULT_MII, ZONE_COLORS, POLE_COLORS, isPoleColor, poleHex, bioBaseLines, bioExploits } from '@/types';
 
-export type CameraMode = 'orbit' | 'freefly';
+export type CameraMode = 'orbit' | 'freefly' | 'walk';
 export type SceneView = 'ship' | 'hq';
 
 export function createTopBar(
@@ -22,12 +22,14 @@ export function createTopBar(
     <div class="camera-mode-toggle" role="group" aria-label="Camera mode">
       <button type="button" class="mode-btn active" data-mode="orbit">Orbit</button>
       <button type="button" class="mode-btn" data-mode="freefly">Libre</button>
+      <button type="button" class="mode-btn" data-mode="walk">Marche</button>
     </div>
     <div class="camera-mode-toggle scene-view-toggle" role="group" aria-label="Scene view">
       <button type="button" class="mode-btn active" data-view="ship">Bateau</button>
       <button type="button" class="mode-btn" data-view="hq">QG</button>
     </div>
     <button type="button" class="mode-btn assets-toggle">Assets</button>
+    <button type="button" class="mode-btn console-toggle">Console</button>
     <div class="top-bar-stats">
       <span class="stat active"><span class="count">0</span> Active</span>
       <span class="stat idle"><span class="count">0</span> Idle</span>
@@ -97,6 +99,7 @@ export function createTopBar(
 
 export function createFreeFlyHint(container: HTMLElement): {
   setVisible: (visible: boolean) => void;
+  setText: (text: string) => void;
   setRaised: (raised: boolean) => void;
 } {
   const hint = document.createElement('div');
@@ -105,6 +108,9 @@ export function createFreeFlyHint(container: HTMLElement): {
   container.appendChild(hint);
 
   return {
+    setText(text: string) {
+      hint.textContent = text;
+    },
     setVisible(visible: boolean) {
       hint.classList.toggle('hidden', !visible);
     },
