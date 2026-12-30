@@ -1,0 +1,640 @@
+{
+  "timestamp": "2026-12-28T19:00:00Z",
+  "agents": [
+    {
+      "id": "CEO_Center",
+      "label": "CEO Center",
+      "zone": "Center",
+      "status": "active",
+      "group": "bots",
+      "room": "bureau",
+      "origin": "Local",
+      "activity": "Supervision",
+      "currentTask": "Monitoring fleet operations",
+      "lastThought": "All systems operational",
+      "tokenQuota": {
+        "used": 45000,
+        "limit": 100000
+      },
+      "bio": {
+        "base": [
+          "Central oversight coordinator"
+        ],
+        "exploits": [
+          {
+            "date": "2026-12-20",
+            "tache": "Mapped the morning watch"
+          }
+        ]
+      },
+      "mii": {
+        "skinColor": "#e8beac",
+        "shirtColor": "#1e3a5f",
+        "hairStyle": "short",
+        "hairColor": "#2c1810",
+        "accessory": "headset",
+        "expression": "focused"
+      },
+      "pole": "Atelier",
+      "color": "violet",
+      "about": "Keep the deck coordinated",
+      "cradle": true
+    },
+    {
+      "id": "Bot_01",
+      "label": "Bot 01",
+      "zone": "North",
+      "status": "active",
+      "group": "bots",
+      "room": "vision",
+      "origin": "Local",
+      "activity": "Processing",
+      "currentTask": "Data analysis routine",
+      "lastThought": "Processing batch 42",
+      "tokenQuota": {
+        "used": 12500,
+        "limit": 50000
+      },
+      "bio": {
+        "base": [
+          "Curious specialist who likes clean routines."
+        ],
+        "exploits": [
+          {
+            "date": "2026-12-18",
+            "tache": "Checked the signal lamps"
+          },
+          {
+            "date": "2026-12-22",
+            "tache": "Logged a clean handoff"
+          }
+        ]
+      },
+      "mii": {
+        "skinColor": "#f5d0c5",
+        "shirtColor": "#14b8a6",
+        "hairStyle": "spiky",
+        "hairColor": "#1a1a1a",
+        "accessory": "none",
+        "expression": "happy"
+      },
+      "pole": "Atelier",
+      "color": "violet",
+      "about": "Watch the incoming signals"
+    },
+    {
+      "id": "Bot_02",
+      "label": "Bot 02",
+      "zone": "North",
+      "status": "idle",
+      "origin": "Local",
+      "activity": "Standby",
+      "currentTask": null,
+      "lastThought": "Awaiting instructions",
+      "tokenQuota": {
+        "used": 8000,
+        "limit": 50000
+      },
+      "bio": {
+        "base": [
+          "Quiet helper who steps in when a room is empty."
+        ],
+        "exploits": []
+      },
+      "mii": {
+        "skinColor": "#d4a574",
+        "shirtColor": "#14b8a6",
+        "hairStyle": "bob",
+        "hairColor": "#8b4513",
+        "accessory": "glasses",
+        "expression": "chill"
+      },
+      "pole": "Veille",
+      "color": "blue",
+      "about": "Relay status between rooms"
+    },
+    {
+      "id": "Bot_03",
+      "label": "Bot 03",
+      "zone": "North",
+      "status": "active",
+      "origin": "Local",
+      "activity": "Computing",
+      "currentTask": "Report generation",
+      "lastThought": "Compiling results",
+      "tokenQuota": {
+        "used": 23000,
+        "limit": 50000
+      },
+      "bio": {
+        "base": [
+          "Steady coordinator who keeps the watch calm."
+        ],
+        "exploits": [
+          {
+            "date": "2026-12-20",
+            "tache": "Mapped the morning watch"
+          }
+        ]
+      },
+      "mii": {
+        "skinColor": "#f5d0c5",
+        "shirtColor": "#14b8a6",
+        "hairStyle": "ponytail",
+        "hairColor": "#654321",
+        "accessory": "none",
+        "expression": "focused"
+      },
+      "pole": "Relais",
+      "color": "orange",
+      "about": "Hold the desk while the crew sails"
+    },
+    {
+      "id": "Bot_04",
+      "label": "Bot 04",
+      "zone": "North",
+      "status": "blocked",
+      "origin": "Local",
+      "activity": "Waiting",
+      "currentTask": "External API call",
+      "lastThought": "Waiting for response",
+      "tokenQuota": {
+        "used": 15000,
+        "limit": 50000
+      },
+      "bio": {
+        "base": [
+          "API integration handler"
+        ],
+        "exploits": [
+          {
+            "date": "2026-12-18",
+            "tache": "Checked the signal lamps"
+          },
+          {
+            "date": "2026-12-22",
+            "tache": "Logged a clean handoff"
+          }
+        ]
+      },
+      "mii": {
+        "skinColor": "#c68642",
+        "shirtColor": "#14b8a6",
+        "hairStyle": "short",
+        "hairColor": "#1a1a1a",
+        "accessory": "cap",
+        "expression": "alert"
+      },
+      "pole": "Atelier",
+      "color": "violet",
+      "about": "Keep the deck coordinated"
+    },
+    {
+      "id": "Bot_05",
+      "label": "Bot 05",
+      "zone": "East",
+      "status": "active",
+      "origin": "Local",
+      "activity": "Processing",
+      "currentTask": "File indexing",
+      "lastThought": "Scanning directory structure",
+      "tokenQuota": {
+        "used": 31000,
+        "limit": 50000
+      },
+      "bio": {
+        "base": [
+          "Quiet helper who steps in when a room is empty."
+        ],
+        "exploits": []
+      },
+      "mii": {
+        "skinColor": "#f5d0c5",
+        "shirtColor": "#f97316",
+        "hairStyle": "bald",
+        "hairColor": "#000000",
+        "accessory": "headset",
+        "expression": "focused"
+      },
+      "pole": "Veille",
+      "color": "blue",
+      "about": "Watch the incoming signals"
+    },
+    {
+      "id": "Bot_06",
+      "label": "Bot 06",
+      "zone": "East",
+      "status": "idle",
+      "origin": "Local",
+      "activity": "Standby",
+      "currentTask": null,
+      "lastThought": "Ready for assignment",
+      "tokenQuota": {
+        "used": 5000,
+        "limit": 50000
+      },
+      "bio": {
+        "base": [
+          "Steady coordinator who keeps the watch calm."
+        ],
+        "exploits": [
+          {
+            "date": "2026-12-20",
+            "tache": "Mapped the morning watch"
+          }
+        ]
+      },
+      "mii": {
+        "skinColor": "#8d5524",
+        "shirtColor": "#f97316",
+        "hairStyle": "short",
+        "hairColor": "#1a1a1a",
+        "accessory": "none",
+        "expression": "happy"
+      },
+      "pole": "Relais",
+      "color": "orange",
+      "about": "Relay status between rooms"
+    },
+    {
+      "id": "Bot_07",
+      "label": "Bot 07",
+      "zone": "East",
+      "status": "offline",
+      "origin": "Local",
+      "activity": "Maintenance",
+      "currentTask": null,
+      "lastThought": "System update in progress",
+      "tokenQuota": {
+        "used": 0,
+        "limit": 50000
+      },
+      "bio": {
+        "base": [
+          "Curious specialist who likes clean routines."
+        ],
+        "exploits": [
+          {
+            "date": "2026-12-18",
+            "tache": "Checked the signal lamps"
+          },
+          {
+            "date": "2026-12-22",
+            "tache": "Logged a clean handoff"
+          }
+        ]
+      },
+      "mii": {
+        "skinColor": "#f5d0c5",
+        "shirtColor": "#f97316",
+        "hairStyle": "spiky",
+        "hairColor": "#ff6b35",
+        "accessory": "crown",
+        "expression": "chill"
+      },
+      "pole": "Relais",
+      "color": "orange",
+      "about": "Hold the desk while the crew sails"
+    },
+    {
+      "id": "Bot_08",
+      "label": "Bot 08",
+      "zone": "East",
+      "status": "active",
+      "origin": "Local",
+      "activity": "Computing",
+      "currentTask": "Pattern recognition",
+      "lastThought": "Analyzing dataset",
+      "tokenQuota": {
+        "used": 28000,
+        "limit": 50000
+      },
+      "bio": {
+        "base": [
+          "Pattern analysis expert"
+        ],
+        "exploits": []
+      },
+      "mii": {
+        "skinColor": "#e8beac",
+        "shirtColor": "#f97316",
+        "hairStyle": "bob",
+        "hairColor": "#2c1810",
+        "accessory": "glasses",
+        "expression": "focused"
+      },
+      "pole": "Atelier",
+      "color": "violet",
+      "about": "Keep the deck coordinated"
+    },
+    {
+      "id": "Bot_09",
+      "label": "Bot 09",
+      "zone": "South",
+      "status": "idle",
+      "origin": "Local",
+      "activity": "Standby",
+      "currentTask": null,
+      "lastThought": "Completed last task",
+      "tokenQuota": {
+        "used": 42000,
+        "limit": 50000
+      },
+      "bio": {
+        "base": [
+          "Steady coordinator who keeps the watch calm."
+        ],
+        "exploits": [
+          {
+            "date": "2026-12-20",
+            "tache": "Mapped the morning watch"
+          }
+        ]
+      },
+      "mii": {
+        "skinColor": "#f5d0c5",
+        "shirtColor": "#8b5cf6",
+        "hairStyle": "ponytail",
+        "hairColor": "#1a1a1a",
+        "accessory": "none",
+        "expression": "happy"
+      },
+      "pole": "Veille",
+      "color": "blue",
+      "about": "Watch the incoming signals"
+    },
+    {
+      "id": "Bot_10",
+      "label": "Bot 10",
+      "zone": "South",
+      "status": "active",
+      "origin": "Local",
+      "activity": "Processing",
+      "currentTask": "Log aggregation",
+      "lastThought": "Merging log files",
+      "tokenQuota": {
+        "used": 19000,
+        "limit": 50000
+      },
+      "bio": {
+        "base": [
+          "Curious specialist who likes clean routines."
+        ],
+        "exploits": [
+          {
+            "date": "2026-12-18",
+            "tache": "Checked the signal lamps"
+          },
+          {
+            "date": "2026-12-22",
+            "tache": "Logged a clean handoff"
+          }
+        ]
+      },
+      "mii": {
+        "skinColor": "#d4a574",
+        "shirtColor": "#8b5cf6",
+        "hairStyle": "short",
+        "hairColor": "#654321",
+        "accessory": "headset",
+        "expression": "focused"
+      },
+      "pole": "Relais",
+      "color": "orange",
+      "about": "Relay status between rooms"
+    },
+    {
+      "id": "Bot_11",
+      "label": "Bot 11",
+      "zone": "South",
+      "status": "blocked",
+      "origin": "Local",
+      "activity": "Waiting",
+      "currentTask": "Database query",
+      "lastThought": "Query timeout",
+      "tokenQuota": {
+        "used": 36000,
+        "limit": 50000
+      },
+      "bio": {
+        "base": [
+          "Quiet helper who steps in when a room is empty."
+        ],
+        "exploits": []
+      },
+      "mii": {
+        "skinColor": "#f5d0c5",
+        "shirtColor": "#8b5cf6",
+        "hairStyle": "spiky",
+        "hairColor": "#8b4513",
+        "accessory": "glasses",
+        "expression": "alert"
+      },
+      "pole": "Relais",
+      "color": "orange",
+      "about": "Hold the desk while the crew sails"
+    },
+    {
+      "id": "Bot_12",
+      "label": "Bot 12",
+      "zone": "South",
+      "status": "active",
+      "origin": "Local",
+      "activity": "Computing",
+      "currentTask": "Optimization routine",
+      "lastThought": "Iteration 156 of 500",
+      "tokenQuota": {
+        "used": 47000,
+        "limit": 50000
+      },
+      "bio": {
+        "base": [
+          "Optimization engine"
+        ],
+        "exploits": [
+          {
+            "date": "2026-12-20",
+            "tache": "Mapped the morning watch"
+          }
+        ]
+      },
+      "mii": {
+        "skinColor": "#c68642",
+        "shirtColor": "#8b5cf6",
+        "hairStyle": "bald",
+        "hairColor": "#000000",
+        "accessory": "none",
+        "expression": "focused"
+      },
+      "pole": "Atelier",
+      "color": "violet",
+      "about": "Keep the deck coordinated"
+    },
+    {
+      "id": "Bot_13",
+      "label": "Bot 13",
+      "zone": "West",
+      "status": "idle",
+      "origin": "Local",
+      "activity": "Standby",
+      "currentTask": null,
+      "lastThought": "Waiting for work",
+      "tokenQuota": {
+        "used": 11000,
+        "limit": 50000
+      },
+      "bio": {
+        "base": [
+          "Curious specialist who likes clean routines."
+        ],
+        "exploits": [
+          {
+            "date": "2026-12-18",
+            "tache": "Checked the signal lamps"
+          },
+          {
+            "date": "2026-12-22",
+            "tache": "Logged a clean handoff"
+          }
+        ]
+      },
+      "mii": {
+        "skinColor": "#f5d0c5",
+        "shirtColor": "#22c55e",
+        "hairStyle": "bob",
+        "hairColor": "#1a1a1a",
+        "accessory": "cap",
+        "expression": "chill"
+      },
+      "pole": "Veille",
+      "color": "blue",
+      "about": "Watch the incoming signals"
+    },
+    {
+      "id": "Bot_14",
+      "label": "Bot 14",
+      "zone": "West",
+      "status": "active",
+      "origin": "Local",
+      "activity": "Processing",
+      "currentTask": "Data validation",
+      "lastThought": "Checking integrity",
+      "tokenQuota": {
+        "used": 22000,
+        "limit": 50000
+      },
+      "bio": {
+        "base": [
+          "Quiet helper who steps in when a room is empty."
+        ],
+        "exploits": []
+      },
+      "mii": {
+        "skinColor": "#8d5524",
+        "shirtColor": "#22c55e",
+        "hairStyle": "short",
+        "hairColor": "#2c1810",
+        "accessory": "glasses",
+        "expression": "focused"
+      },
+      "pole": "Relais",
+      "color": "orange",
+      "about": "Relay status between rooms"
+    },
+    {
+      "id": "Bot_15",
+      "label": "Bot 15",
+      "zone": "West",
+      "status": "active",
+      "origin": "Local",
+      "activity": "Computing",
+      "currentTask": "Model training",
+      "lastThought": "Epoch 45 complete",
+      "tokenQuota": {
+        "used": 48500,
+        "limit": 50000
+      },
+      "bio": {
+        "base": [
+          "Steady coordinator who keeps the watch calm."
+        ],
+        "exploits": [
+          {
+            "date": "2026-12-20",
+            "tache": "Mapped the morning watch"
+          }
+        ]
+      },
+      "mii": {
+        "skinColor": "#e8beac",
+        "shirtColor": "#22c55e",
+        "hairStyle": "ponytail",
+        "hairColor": "#654321",
+        "accessory": "headset",
+        "expression": "focused"
+      },
+      "pole": "Veille",
+      "color": "blue",
+      "about": "Hold the desk while the crew sails"
+    },
+    {
+      "id": "Bot_16",
+      "label": "Bot 16",
+      "zone": "West",
+      "status": "archived",
+      "origin": "Local",
+      "activity": "Standby",
+      "currentTask": null,
+      "lastThought": "Available",
+      "tokenQuota": {
+        "used": 3000,
+        "limit": 50000
+      },
+      "bio": {
+        "base": [
+          "On-call responder"
+        ],
+        "exploits": [
+          {
+            "date": "2026-12-18",
+            "tache": "Checked the signal lamps"
+          },
+          {
+            "date": "2026-12-22",
+            "tache": "Logged a clean handoff"
+          }
+        ]
+      },
+      "group": "bots",
+      "mii": {
+        "skinColor": "#f5d0c5",
+        "shirtColor": "#22c55e",
+        "hairStyle": "spiky",
+        "hairColor": "#ff6b35",
+        "accessory": "crown",
+        "expression": "happy"
+      },
+      "pole": "Atelier",
+      "color": "violet",
+      "about": "Keep the deck coordinated"
+    }
+  ],
+  "crew": [
+    {
+      "id": "crew_a",
+      "label": "Crew Member A",
+      "group": "Crew",
+      "kind": "human",
+      "room": "pont"
+    }
+  ],
+  "dispatches": [
+    {
+      "id": "Bot_01->Bot_02@2026-12-28T19:00:00Z",
+      "from": "Bot_01",
+      "to": "Bot_02",
+      "task": "Relay batch status",
+      "ts": "2026-12-28T19:00:00Z"
+    }
+  ]
+}

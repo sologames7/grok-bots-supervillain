@@ -1,0 +1,966 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import type { SceneNode, StationPosition, BotAgent, CrewMember } from '@/types';
+import { CAMERA_PRESETS, generateDynamicPosition, isFreshBot } from '@/types';
+import { parseSceneNodes, findStationPositions, getToggleableObjects } from '@/utils/sceneParser';
+import { MiiAvatar } from './MiiAvatar';
+import { HumanFigure } from './HumanFigure';
+import { FreeFlyControls } from './FreeFlyControls';
+import { ShipDeck } from './ShipDeck';
+import { GamepadInput } from './GamepadInput';
+import { WalkControls } from './WalkControls';
+
+export type CameraMode = 'orbit' | 'freefly' | 'walk';
+export type SceneView = 'ship' | 'hq';
+
+export class SceneManager {
+  private container: HTMLElement;
+  private scene: THREE.Scene;
+  private camera: THREE.PerspectiveCamera;
+  private renderer: THREE.WebGLRenderer;
+  private controls: OrbitControls;
+  private freeFly: FreeFlyControls;
+  private walk: WalkControls;
+  private cameraMode: CameraMode = 'orbit';
+  private cinematic = false;
+  private cinematicAngle = 0.4;
+  private loader: GLTFLoader;
+  private raycaster: THREE.Raycaster;
+  private mouse: THREE.Vector2;
+  private clock: THREE.Clock;
+
+  private sceneNodes: SceneNode[] = [];
+  private stationPositions: Map<string, StationPosition> = new Map();
+  private miis: Map<string, MiiAvatar> = new Map();
+  private humans: Map<string, HumanFigure> = new Map();
+  private miiGroup: THREE.Group;
+  private crewGroup: THREE.Group;
+  private loadedModel: THREE.Group | null = null;
+  private ship: ShipDeck;
+  private view: SceneView = 'ship';
+  private lastAgents: BotAgent[] = [];
+  private lastCrew: CrewMember[] = [];
+  private userMovedCamera = false;
+  private floorPlane: THREE.Plane;
+  private gamepad = new GamepadInput();
+  private highlightedId: string | null = null;
+  private gamepadConnected = false;
+
+  private onGamepadSelect: ((id: string) => void) | null = null;
+  private onGamepadBack: (() => void) | null = null;
+  private onGamepadCycle: ((direction: number) => void) | null = null;
+  private onGamepadToggleMode: (() => void) | null = null;
+  private onGamepadConnection: ((connected: boolean) => void) | null = null;
+
+  private frameListeners = new Set<(time: number, dt: number) => void>();
+  private onNodeClick: ((id: string) => void) | null = null;
+  private onNodeDoubleClick: ((id: string) => void) | null = null;
+  private onAgentMove: ((id: string, position: [number, number, number]) => void) | null = null;
+  private animationId: number = 0;
+  private cameraAnimId: number = 0;
+  private spawns = new Map<string, { started: number; from: THREE.Vector3; to: THREE.Vector3 }>();
+  private settledSpawns = new Set<string>();
+
+  private isDragging: boolean = false;
+  private draggedMii: MiiAvatar | null = null;
+  private pressedId: string | null = null;
+  private dragStartPos: THREE.Vector2 = new THREE.Vector2();
+  private dragThreshold: number = 5;
+  private clickDelayId: number = 0;
+  private pendingClickId: string | null = null;
+
+  constructor(container: HTMLElement) {
+    this.container = container;
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x070b12);
+    this.scene.fog = new THREE.Fog(0x070b12, 42, 96);
+    this.floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+
+    this.camera = new THREE.PerspectiveCamera(
+      50,
+      container.clientWidth / container.clientHeight,
+      0.1,
+      1000
+    );
+    this.camera.position.set(9.5, 7.2, 13.5);
+
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    this.renderer.setSize(container.clientWidth, container.clientHeight);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 0.95;
+    this.renderer.domElement.style.touchAction = 'none';
+    container.appendChild(this.renderer.domElement);
+
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.05;
+    this.controls.minDistance = 2;
+    this.controls.maxDistance = 80;
+    this.controls.maxPolarAngle = Math.PI / 2.1;
+    this.controls.screenSpacePanning = false;
+    this.controls.target.set(0, 0.9, 0);
+    this.controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
+    this.controls.addEventListener('start', this.cancelCameraAnimation);
+    this.controls.addEventListener('start', () => {
+      this.userMovedCamera = true;
+    });
+
+    this.freeFly = new FreeFlyControls(this.camera, this.renderer.domElement);
+    this.freeFly.onUserInput = this.cancelCameraAnimation;
+    const uiRoot = document.getElementById('ui') ?? container;
+    this.walk = new WalkControls(this.camera, this.renderer.domElement, uiRoot);
+    this.walk.onUserInput = this.cancelCameraAnimation;
+
+    this.loader = new GLTFLoader();
+    this.raycaster = new THREE.Raycaster();
+    this.mouse = new THREE.Vector2();
+    this.clock = new THREE.Clock();
+
+    this.miiGroup = new THREE.Group();
+    this.miiGroup.name = 'MiiGroup';
+    this.scene.add(this.miiGroup);
+
+    this.crewGroup = new THREE.Group();
+    this.crewGroup.name = 'CrewGroup';
+    this.scene.add(this.crewGroup);
+
+    this.ship = new ShipDeck();
+    this.scene.add(this.ship.group);
+    this.walk.setColliders(this.ship.walkColliders());
+
+    const mobile = Math.min(window.innerWidth, window.innerHeight) < 500;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, mobile ? 1.25 : 1.75));
+    if (mobile) {
+      this.renderer.shadowMap.enabled = false;
+    }
+
+    this.setupEnvironment();
+    this.setupLighting();
+    this.setupEventListeners();
+    this.frameDefaultCamera();
+    this.animate();
+  }
+
+  private frameDefaultCamera(): void {
+    const portrait = this.container.clientWidth < this.container.clientHeight;
+    if (this.view === 'ship') {
+      if (portrait) {
+        this.camera.position.set(0.2, 24, 30);
+        this.controls.target.set(0, 0.5, 1.5);
+      } else {
+        this.camera.position.set(16, 12, 22);
+        this.controls.target.set(0, 0.7, 1.2);
+      }
+    } else if (portrait) {
+      this.camera.position.set(10, 14, 16);
+      this.controls.target.set(0, 0.5, 0);
+    } else {
+      this.camera.position.set(13, 13, 15);
+      this.controls.target.set(0, 0.5, 0);
+    }
+    this.camera.lookAt(this.controls.target);
+    this.controls.update();
+  }
+
+  private setupEnvironment(): void {
+    const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
+    pmremGenerator.compileEquirectangularShader();
+
+    const roomEnv = new RoomEnvironment();
+    const envMap = pmremGenerator.fromScene(roomEnv).texture;
+
+    this.scene.environment = envMap;
+    this.scene.environmentIntensity = 0.35;
+
+    roomEnv.dispose();
+    pmremGenerator.dispose();
+  }
+
+  private setupLighting(): void {
+    const hemiLight = new THREE.HemisphereLight(0xf6f2ea, 0x3a3d4a, 0.65);
+    hemiLight.position.set(0, 20, 0);
+    this.scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight(0xfff4e4, 1.15);
+    keyLight.position.set(10, 18, 12);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.width = 2048;
+    keyLight.shadow.mapSize.height = 2048;
+    keyLight.shadow.camera.near = 0.5;
+    keyLight.shadow.camera.far = 50;
+    keyLight.shadow.camera.left = -20;
+    keyLight.shadow.camera.right = 20;
+    keyLight.shadow.camera.top = 20;
+    keyLight.shadow.camera.bottom = -20;
+    keyLight.shadow.bias = -0.0005;
+    keyLight.shadow.normalBias = 0.02;
+    this.scene.add(keyLight);
+
+    const fillLight = new THREE.DirectionalLight(0xc8dcff, 0.4);
+    fillLight.position.set(-10, 10, -8);
+    this.scene.add(fillLight);
+  }
+
+  private setupEventListeners(): void {
+    window.addEventListener('resize', this.handleResize);
+    this.renderer.domElement.addEventListener('pointerdown', this.handlePointerDown);
+    this.renderer.domElement.addEventListener('pointermove', this.handlePointerMove);
+    this.renderer.domElement.addEventListener('pointerup', this.handlePointerUp);
+    this.renderer.domElement.addEventListener('dblclick', this.handleDoubleClick);
+  }
+
+  private handleResize = (): void => {
+    const width = this.container.clientWidth;
+    const height = this.container.clientHeight;
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(width, height);
+    if (this.cinematic) this.advanceCinematic(0);
+    else if (!this.userMovedCamera && this.cameraMode !== 'walk') this.frameDefaultCamera();
+  };
+
+  private handlePointerDown = (event: PointerEvent): void => {
+    if (event.button !== 0) return;
+
+    this.dragStartPos.set(event.clientX, event.clientY);
+    this.updateMouse(event);
+
+    this.raycaster.setFromCamera(this.mouse, this.camera);
+    const hit = this.pickFigure();
+    if (hit?.kind === 'bot') {
+      this.draggedMii = hit.figure;
+    } else if (hit) {
+      this.pressedId = hit.id;
+    }
+  };
+
+  private pickFigure(): { kind: 'bot'; id: string; figure: MiiAvatar } | { kind: 'human'; id: string; figure: HumanFigure } | null {
+    const targets = [...this.miis.values(), ...this.humans.values()];
+    const intersects = this.raycaster.intersectObjects(targets, true);
+    if (intersects.length === 0) return null;
+    let obj: THREE.Object3D | null = intersects[0].object;
+    while (obj && !(obj instanceof MiiAvatar) && !(obj instanceof HumanFigure)) {
+      obj = obj.parent;
+    }
+    if (obj instanceof MiiAvatar) {
+      return { kind: 'bot', id: obj.userData.agentId, figure: obj };
+    }
+    if (obj instanceof HumanFigure) {
+      return { kind: 'human', id: obj.userData.agentId, figure: obj };
+    }
+    return null;
+  }
+
+  private handlePointerMove = (event: PointerEvent): void => {
+    if (!this.draggedMii) return;
+
+    const dx = event.clientX - this.dragStartPos.x;
+    const dy = event.clientY - this.dragStartPos.y;
+    const distance = Math.sqrt(dx * dx + dy * dy);
+
+    if (!this.isDragging && distance > this.dragThreshold) {
+      this.isDragging = true;
+      this.controls.enabled = false;
+      this.draggedMii.startGrab();
+    }
+
+    if (this.isDragging) {
+      this.updateMouse(event);
+      this.raycaster.setFromCamera(this.mouse, this.camera);
+
+      const intersectPoint = new THREE.Vector3();
+      this.raycaster.ray.intersectPlane(this.floorPlane, intersectPoint);
+
+      if (intersectPoint) {
+        this.draggedMii.position.x = intersectPoint.x;
+        this.draggedMii.position.z = intersectPoint.z;
+        this.draggedMii.position.y = 1.2;
+      }
+    }
+  };
+
+  private handlePointerUp = (_event: PointerEvent): void => {
+    if (this.draggedMii) {
+      if (this.isDragging) {
+        this.draggedMii.position.y = 0;
+        this.draggedMii.drop();
+
+        const agentId = this.draggedMii.userData.agentId;
+        const newPos: [number, number, number] = [
+          this.draggedMii.position.x,
+          0,
+          this.draggedMii.position.z,
+        ];
+
+        if (this.onAgentMove) {
+          this.onAgentMove(agentId, newPos);
+        }
+
+        this.controls.enabled = this.cameraMode === 'orbit';
+      } else {
+        const agentId = this.draggedMii.userData.agentId;
+        this.scheduleNodeClick(agentId);
+      }
+    }
+
+    if (!this.draggedMii && this.pressedId && this.onNodeClick) {
+      this.scheduleNodeClick(this.pressedId);
+    }
+
+    this.isDragging = false;
+    this.draggedMii = null;
+    this.pressedId = null;
+  };
+
+  private clearPendingClick(): void {
+    if (this.clickDelayId) {
+      window.clearTimeout(this.clickDelayId);
+      this.clickDelayId = 0;
+    }
+    this.pendingClickId = null;
+  }
+
+  private scheduleNodeClick(agentId: string): void {
+    this.clearPendingClick();
+    this.pendingClickId = agentId;
+    this.clickDelayId = window.setTimeout(() => {
+      this.clickDelayId = 0;
+      const id = this.pendingClickId;
+      this.pendingClickId = null;
+      if (id && this.onNodeClick) {
+        this.onNodeClick(id);
+      }
+    }, 280);
+  }
+
+  private handleDoubleClick = (event: MouseEvent): void => {
+    this.clearPendingClick();
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    this.mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    this.mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+    this.raycaster.setFromCamera(this.mouse, this.camera);
+    const hit = this.pickFigure();
+    if (hit && this.onNodeDoubleClick) {
+      this.onNodeDoubleClick(hit.id);
+    }
+  };
+
+  private updateMouse(event: PointerEvent): void {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    this.mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    this.mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+  }
+
+  private animate = (): void => {
+    this.animationId = requestAnimationFrame(this.animate);
+
+    const dt = Math.min(this.clock.getDelta(), 0.05);
+    const time = this.clock.elapsedTime;
+
+    this.pollGamepad(dt);
+
+    if (this.cinematic) {
+      this.advanceCinematic(dt);
+    } else if (this.cameraMode === 'orbit') {
+      this.controls.update();
+    } else if (this.cameraMode === 'walk') {
+      this.walk.update(dt);
+    } else {
+      this.freeFly.update(dt);
+    }
+
+    if (this.gamepadConnected) {
+      this.setHighlight(this.findNearestToCenter());
+    }
+
+    this.miis.forEach((mii) => {
+      mii.animate(time, dt);
+    });
+    this.advanceSpawns();
+    if (this.view === 'ship') this.ship.animate(time);
+    this.frameListeners.forEach((listener) => listener(time, dt));
+
+    this.renderer.render(this.scene, this.camera);
+  };
+
+  async loadGLB(url: string): Promise<void> {
+    return new Promise((resolve, reject) => {
+      this.loader.load(
+        url,
+        (gltf) => {
+          if (this.loadedModel) {
+            this.scene.remove(this.loadedModel);
+          }
+
+          this.loadedModel = gltf.scene;
+          const embeddedLights: THREE.Object3D[] = [];
+          this.loadedModel.traverse((child) => {
+            if (child instanceof THREE.Light) {
+              child.intensity = 0;
+              child.visible = false;
+              embeddedLights.push(child);
+            } else if (child instanceof THREE.Mesh) {
+              child.castShadow = true;
+              child.receiveShadow = true;
+            }
+          });
+          embeddedLights.forEach((light) => light.parent?.remove(light));
+
+          this.scene.add(this.loadedModel);
+          this.loadedModel.visible = this.view === 'hq';
+          this.sceneNodes = parseSceneNodes(this.loadedModel);
+          this.stationPositions = findStationPositions(this.loadedModel);
+
+          resolve();
+        },
+        undefined,
+        (error) => {
+          console.error('GLB load error:', error);
+          reject(error);
+        }
+      );
+    });
+  }
+
+  loadGLBFromFile(file: File): Promise<void> {
+    const url = URL.createObjectURL(file);
+    return this.loadGLB(url).finally(() => URL.revokeObjectURL(url));
+  }
+
+  getToggleableNodes(): SceneNode[] {
+    return getToggleableObjects(this.sceneNodes);
+  }
+
+  setNodeVisibility(name: string, visible: boolean): void {
+    const node = this.sceneNodes.find((n) => n.name === name);
+    if (node) {
+      node.object.visible = visible;
+      node.visible = visible;
+    }
+  }
+
+  updateMiis(agents: BotAgent[]): void {
+    this.lastAgents = agents;
+    if (this.loadedModel) {
+      this.stationPositions = findStationPositions(this.loadedModel, agents);
+    }
+
+    const existingIds = new Set(this.miis.keys());
+    let overflowIndex = 0;
+    let archivedIndex = 0;
+    const roomIndex: Record<string, number> = { vision: 0, bureau: 0, pont: 0 };
+    if (this.view === 'ship') this.ship.syncFleet(agents);
+
+    agents.forEach((agent) => {
+      existingIds.delete(agent.id);
+
+      let mii = this.miis.get(agent.id);
+      if (!mii) {
+        mii = new MiiAvatar(agent);
+        this.miiGroup.add(mii);
+        this.miis.set(agent.id, mii);
+      } else {
+        mii.updateAgent(agent);
+      }
+
+      if (this.view === 'ship') {
+        const room = this.ship.roomOf(agent);
+        const index = room === 'archived' ? archivedIndex++ : roomIndex[room]++;
+        const pos = this.ship.agentPosition(agent, index);
+        this.placeShipMii(mii, agent, pos);
+        mii.setLabelScale(0.72);
+        return;
+      }
+
+      mii.setLabelScale(1);
+
+      if (agent.status === 'archived') {
+        mii.position.set(-7.4, 0, -3.2 + archivedIndex * 1.3);
+        archivedIndex++;
+        return;
+      }
+
+      if (agent.position) {
+        mii.position.set(agent.position[0], agent.position[1], agent.position[2]);
+      } else {
+        const stationPos = this.stationPositions.get(agent.id);
+        if (stationPos) {
+          mii.position.set(stationPos.position.x, 0, stationPos.position.z);
+        } else {
+          const pos = generateDynamicPosition(agent.zone, overflowIndex);
+          overflowIndex++;
+          mii.position.set(pos[0], 0, pos[2]);
+        }
+      }
+    });
+
+    if (this.view === 'ship') this.ship.updateCards(agents);
+
+    existingIds.forEach((id) => {
+      const mii = this.miis.get(id);
+      if (mii) {
+        mii.dispose();
+        this.miiGroup.remove(mii);
+        this.miis.delete(id);
+      }
+      this.spawns.delete(id);
+      this.settledSpawns.delete(id);
+    });
+  }
+
+  private placeShipMii(mii: MiiAvatar, agent: BotAgent, pos: [number, number, number]): void {
+    const target = new THREE.Vector3(pos[0], pos[1], pos[2]);
+    if (agent.status !== 'archived' && isFreshBot(agent) && !this.settledSpawns.has(agent.id)) {
+      const existing = this.spawns.get(agent.id);
+      if (!existing) {
+        const cradle = this.ship.cradlePosition();
+        this.spawns.set(agent.id, {
+          started: performance.now(),
+          from: new THREE.Vector3(cradle[0], cradle[1], cradle[2]),
+          to: target,
+        });
+        this.ship.pulseCradle();
+        mii.position.set(cradle[0], cradle[1], cradle[2]);
+        return;
+      }
+      existing.to.copy(target);
+      return;
+    }
+    this.spawns.delete(agent.id);
+    mii.position.copy(target);
+  }
+
+  private advanceSpawns(): void {
+    if (this.spawns.size === 0) return;
+    const now = performance.now();
+    for (const [id, spawn] of this.spawns) {
+      const mii = this.miis.get(id);
+      if (!mii) {
+        this.spawns.delete(id);
+        continue;
+      }
+      const t = Math.min(1, (now - spawn.started) / 1600);
+      if (t < 0.28) {
+        mii.position.copy(spawn.from);
+        mii.position.y = spawn.from.y + Math.sin((t / 0.28) * Math.PI) * 0.35;
+        continue;
+      }
+      const travel = (t - 0.28) / 0.72;
+      const eased = 1 - Math.pow(1 - travel, 3);
+      mii.position.lerpVectors(spawn.from, spawn.to, eased);
+      mii.position.y += Math.sin(travel * Math.PI) * 0.28;
+      if (t >= 1) {
+        mii.position.copy(spawn.to);
+        this.spawns.delete(id);
+        this.settledSpawns.add(id);
+      }
+    }
+  }
+
+  updateCrew(crew: CrewMember[]): void {
+    this.lastCrew = crew;
+    const existingIds = new Set(this.humans.keys());
+    crew.forEach((member, index) => {
+      existingIds.delete(member.id);
+      let figure = this.humans.get(member.id);
+      if (!figure) {
+        figure = new HumanFigure(member);
+        this.crewGroup.add(figure);
+        this.humans.set(member.id, figure);
+      } else {
+        figure.updateMember(member);
+      }
+      if (this.view === 'ship') {
+        const pos = this.ship.crewPosition(member, index);
+        figure.position.set(pos[0], pos[1], pos[2]);
+        figure.setLabelScale(0.78);
+      } else if (member.position) {
+        figure.setLabelScale(1);
+        figure.position.set(member.position[0], member.position[1], member.position[2]);
+      } else {
+        figure.setLabelScale(1);
+        figure.position.set(2.4 + index * 1.1, 0, 5.6);
+      }
+    });
+    existingIds.forEach((id) => {
+      const figure = this.humans.get(id);
+      if (figure) {
+        figure.dispose();
+        this.crewGroup.remove(figure);
+        this.humans.delete(id);
+      }
+    });
+  }
+
+  focusOnStation(agentId: string, animate: boolean = true): void {
+    const figure = this.miis.get(agentId) ?? this.humans.get(agentId);
+    if (!figure) return;
+
+    const targetPos = figure.position.clone();
+    targetPos.y = 0.8;
+    const cameraOffset = new THREE.Vector3(3, 2, 3);
+    const newCameraPos = targetPos.clone().add(cameraOffset);
+
+    if (animate) {
+      this.animateCameraTo(newCameraPos, targetPos);
+    } else {
+      this.camera.position.copy(newCameraPos);
+      this.controls.target.copy(targetPos);
+      this.camera.lookAt(targetPos);
+      if (this.cameraMode === 'freefly') {
+        this.freeFly.syncFromCamera();
+      }
+    }
+  }
+
+  applyPreset(presetName: string): void {
+    if (this.view === 'ship' && (presetName === 'Overview' || presetName === 'Reset')) {
+      this.userMovedCamera = false;
+      this.frameDefaultCamera();
+      return;
+    }
+    if (this.view === 'ship' && presetName === "God's-Eye") {
+      this.animateCameraTo(new THREE.Vector3(0, 32, 0.2), new THREE.Vector3(0, 0.4, 1.2));
+      return;
+    }
+    const preset = CAMERA_PRESETS.find((p) => p.name === presetName);
+    if (!preset) return;
+
+    const newPos = new THREE.Vector3(...preset.position);
+    const newTarget = new THREE.Vector3(...preset.target);
+    this.animateCameraTo(newPos, newTarget);
+  }
+
+  private cancelCameraAnimation = (): void => {
+    if (this.cameraAnimId) {
+      cancelAnimationFrame(this.cameraAnimId);
+      this.cameraAnimId = 0;
+    }
+  };
+
+  private animateCameraTo(position: THREE.Vector3, target: THREE.Vector3): void {
+    this.cancelCameraAnimation();
+
+    const startPos = this.camera.position.clone();
+    const startTarget =
+      this.cameraMode === 'orbit'
+        ? this.controls.target.clone()
+        : this.camera.position.clone().add(this.camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(6));
+    this.controls.target.copy(startTarget);
+    const duration = 1000;
+    const startTime = performance.now();
+
+    const animate = () => {
+      const elapsed = performance.now() - startTime;
+      const t = Math.min(elapsed / duration, 1);
+      const eased = 1 - Math.pow(1 - t, 3);
+
+      this.camera.position.lerpVectors(startPos, position, eased);
+      this.controls.target.lerpVectors(startTarget, target, eased);
+
+      if (this.cameraMode === 'orbit') {
+        this.controls.update();
+      } else {
+        this.camera.lookAt(this.controls.target);
+        this.freeFly.syncFromCamera();
+      }
+
+      if (t < 1) {
+        this.cameraAnimId = requestAnimationFrame(animate);
+      } else {
+        this.cameraAnimId = 0;
+        if (this.cameraMode === 'freefly') {
+          this.freeFly.syncFromCamera();
+        }
+      }
+    };
+
+    this.cameraAnimId = requestAnimationFrame(animate);
+  }
+
+  setCameraMode(mode: CameraMode): void {
+    if (mode === this.cameraMode) return;
+
+    this.cancelCameraAnimation();
+
+    if (this.cameraMode === 'walk') {
+      this.walk.leave();
+      this.ship.setWalkLabels(true);
+    }
+
+    if (mode === 'freefly') {
+      this.controls.enabled = false;
+      this.walk.enabled = false;
+      this.freeFly.enabled = true;
+      this.freeFly.syncFromCamera();
+    } else if (mode === 'walk') {
+      this.controls.enabled = false;
+      this.freeFly.enabled = false;
+      this.walk.enabled = true;
+      this.walk.setColliders(this.ship.walkColliders());
+      this.ship.setWalkLabels(false);
+      this.walk.enter(2.3, 8.1, 0);
+    } else {
+      this.freeFly.enabled = false;
+      this.walk.enabled = false;
+      const forward = new THREE.Vector3();
+      this.camera.getWorldDirection(forward);
+      this.controls.target.copy(this.camera.position).addScaledVector(forward, 6);
+      this.controls.enabled = true;
+      this.controls.update();
+    }
+
+    this.cameraMode = mode;
+  }
+
+  getCameraMode(): CameraMode {
+    return this.cameraMode;
+  }
+
+  setCinematic(enabled: boolean): void {
+    this.cinematic = enabled;
+    this.ship.setPoleLabelsVisible(!enabled);
+    if (enabled) {
+      if (this.cameraMode !== 'orbit') this.setCameraMode('orbit');
+      this.controls.enabled = false;
+      this.advanceCinematic(0);
+      return;
+    }
+    this.controls.enabled = this.cameraMode === 'orbit';
+    this.frameDefaultCamera();
+  }
+
+  private advanceCinematic(dt: number): void {
+    this.cinematicAngle += dt * 0.11;
+    const portrait = this.container.clientWidth < this.container.clientHeight;
+    const radius = portrait ? 36 : 18;
+    const height = portrait ? 18 : 10;
+    this.camera.position.set(
+      Math.sin(this.cinematicAngle) * radius,
+      height,
+      Math.cos(this.cinematicAngle) * radius + 1.2
+    );
+    this.camera.lookAt(0, 0.9, 1.1);
+  }
+
+  setView(view: SceneView): void {
+    if (view === this.view) return;
+    this.view = view;
+    this.ship.group.visible = view === 'ship';
+    if (this.loadedModel) this.loadedModel.visible = view === 'hq';
+    if (view === 'ship') {
+      this.scene.background = new THREE.Color(0x070b12);
+      this.scene.fog = new THREE.Fog(0x070b12, 42, 96);
+    } else {
+      this.scene.background = new THREE.Color(0x1a1d28);
+      this.scene.fog = null;
+    }
+    this.userMovedCamera = false;
+    if (this.cameraMode === 'walk') {
+      this.ship.setWalkLabels(view !== 'ship');
+      this.walk.enter(2.3, 8.1, 0);
+    } else {
+      this.frameDefaultCamera();
+    }
+    this.updateMiis(this.lastAgents);
+    this.updateCrew(this.lastCrew);
+  }
+
+  getView(): SceneView {
+    return this.view;
+  }
+
+  setGamepadHandlers(handlers: {
+    onSelect: (id: string) => void;
+    onBack: () => void;
+    onCycle: (direction: number) => void;
+    onToggleMode: () => void;
+    onConnection: (connected: boolean) => void;
+  }): void {
+    this.onGamepadSelect = handlers.onSelect;
+    this.onGamepadBack = handlers.onBack;
+    this.onGamepadCycle = handlers.onCycle;
+    this.onGamepadToggleMode = handlers.onToggleMode;
+    this.onGamepadConnection = handlers.onConnection;
+    this.gamepad.setConnectionHandler((connected) => {
+      this.gamepadConnected = connected;
+      if (!connected) this.setHighlight(null);
+      this.onGamepadConnection?.(connected);
+    });
+    const pad = this.gamepad.poll(0);
+    this.gamepadConnected = pad.connected;
+    this.onGamepadConnection?.(pad.connected);
+  }
+
+  findNearestToCenter(): string | null {
+    let bestId: string | null = null;
+    let bestDist = Infinity;
+    const projected = new THREE.Vector3();
+
+    const consider = (id: string, object: THREE.Object3D) => {
+      projected.copy(object.position);
+      projected.y += 0.8;
+      projected.project(this.camera);
+      if (projected.z < -1 || projected.z > 1) return;
+      const dist = projected.x * projected.x + projected.y * projected.y;
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestId = id;
+      }
+    };
+
+    this.miis.forEach((mii, id) => consider(id, mii));
+    this.humans.forEach((figure, id) => consider(id, figure));
+    return bestId;
+  }
+
+  private setHighlight(id: string | null): void {
+    if (this.highlightedId === id) return;
+    if (this.highlightedId) {
+      this.miis.get(this.highlightedId)?.setHighlighted(false);
+      this.humans.get(this.highlightedId)?.setHighlighted(false);
+    }
+    this.highlightedId = id;
+    if (!id) return;
+    this.miis.get(id)?.setHighlighted(true);
+    this.humans.get(id)?.setHighlighted(true);
+  }
+
+  private pollGamepad(dt: number): void {
+    const pad = this.gamepad.poll(dt);
+    if (!pad.connected) return;
+
+    const moving =
+      pad.moveX !== 0 || pad.moveY !== 0 || pad.lookX !== 0 || pad.lookY !== 0 || pad.lift !== 0;
+    if (moving) {
+      this.userMovedCamera = true;
+      this.cancelCameraAnimation();
+    }
+
+    if (this.cameraMode === 'walk') {
+      this.walk.applyGamepad(pad.moveX, pad.moveY, pad.lookX, pad.lookY, dt);
+    } else if (this.cameraMode === 'freefly') {
+      this.freeFly.applyMove(-pad.moveY, pad.moveX, pad.lift, dt);
+      this.freeFly.applyLook(pad.lookX * 1.8 * dt, pad.lookY * 1.4 * dt);
+      if (this.view === 'ship' && this.camera.position.y < 1.55) {
+        this.camera.position.y = 1.55;
+      }
+    } else {
+      this.applyOrbitGamepad(pad.moveX, pad.moveY, pad.lookX, pad.lookY, pad.lift, dt);
+    }
+
+    if (pad.selectEdge) {
+      const id = this.findNearestToCenter();
+      if (id) this.onGamepadSelect?.(id);
+    }
+    if (pad.backEdge) this.onGamepadBack?.();
+    if (pad.cycleEdge) this.onGamepadCycle?.(pad.cycleEdge);
+    if (pad.toggleEdge) this.onGamepadToggleMode?.();
+  }
+
+  private applyOrbitGamepad(
+    moveX: number,
+    moveY: number,
+    lookX: number,
+    lookY: number,
+    lift: number,
+    dt: number
+  ): void {
+    const offset = this.camera.position.clone().sub(this.controls.target);
+    const spherical = new THREE.Spherical().setFromVector3(offset);
+    spherical.theta -= lookX * 1.6 * dt;
+    spherical.phi = THREE.MathUtils.clamp(
+      spherical.phi + lookY * 1.2 * dt,
+      0.12,
+      this.controls.maxPolarAngle
+    );
+    spherical.radius = THREE.MathUtils.clamp(
+      spherical.radius * (1 - lift * 1.4 * dt),
+      this.controls.minDistance,
+      this.controls.maxDistance
+    );
+    offset.setFromSpherical(spherical);
+
+    const forward = new THREE.Vector3();
+    this.camera.getWorldDirection(forward);
+    forward.y = 0;
+    if (forward.lengthSq() < 1e-6) forward.set(0, 0, -1);
+    else forward.normalize();
+    const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+    const pan = 10 * dt;
+    const shift = new THREE.Vector3()
+      .addScaledVector(right, moveX * pan)
+      .addScaledVector(forward, -moveY * pan);
+
+    this.controls.target.add(shift);
+    this.camera.position.copy(this.controls.target).add(offset).add(shift);
+    this.camera.lookAt(this.controls.target);
+  }
+
+  setClickHandler(handler: (id: string) => void): void {
+    this.onNodeClick = handler;
+  }
+
+  setDoubleClickHandler(handler: (id: string) => void): void {
+    this.onNodeDoubleClick = handler;
+  }
+
+  setMoveHandler(handler: (id: string, position: [number, number, number]) => void): void {
+    this.onAgentMove = handler;
+  }
+
+  getMii(agentId: string): MiiAvatar | undefined {
+    return this.miis.get(agentId);
+  }
+
+  getScene(): THREE.Scene {
+    return this.scene;
+  }
+
+  getCamera(): THREE.Camera {
+    return this.camera;
+  }
+
+  getCanvas(): HTMLCanvasElement {
+    return this.renderer.domElement;
+  }
+
+  addFrameListener(listener: (time: number, dt: number) => void): void {
+    this.frameListeners.add(listener);
+  }
+
+  dispose(): void {
+    cancelAnimationFrame(this.animationId);
+    this.cancelCameraAnimation();
+    this.clearPendingClick();
+    window.removeEventListener('resize', this.handleResize);
+    this.renderer.domElement.removeEventListener('pointerdown', this.handlePointerDown);
+    this.renderer.domElement.removeEventListener('pointermove', this.handlePointerMove);
+    this.renderer.domElement.removeEventListener('pointerup', this.handlePointerUp);
+    this.renderer.domElement.removeEventListener('dblclick', this.handleDoubleClick);
+    this.controls.removeEventListener('start', this.cancelCameraAnimation);
+
+    this.gamepad.dispose();
+    this.freeFly.dispose();
+    this.controls.dispose();
+    this.renderer.dispose();
+
+    this.miis.forEach((mii) => mii.dispose());
+    this.humans.forEach((figure) => figure.dispose());
+    this.ship.dispose();
+    this.scene.remove(this.ship.group);
+
+    if (this.loadedModel) {
+      this.scene.remove(this.loadedModel);
+    }
+
+    this.container.removeChild(this.renderer.domElement);
+  }
+}

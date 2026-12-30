@@ -1,0 +1,33 @@
+{
+  "name": "bureau-3d",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "stream:snapshot": "tsx scripts/write-stream-snapshot.ts",
+    "stream:verify-glb": "node scripts/verify-fleet-glb.mjs",
+    "server": "tsx server/index.ts",
+    "start": "tsx server/index.ts",
+    "dev:all": "concurrently \"npm run dev\" \"npm run server\""
+  },
+  "dependencies": {
+    "pg": "^8.23.1",
+    "three": "^0.170.0",
+    "tsx": "^4.19.0"
+  },
+  "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@types/node": "^22.10.0",
+    "@types/pg": "^8.23.1",
+    "@types/three": "^0.170.0",
+    "concurrently": "^9.1.0",
+    "typescript": "^5.7.0",
+    "vite": "^6.0.0",
+    "vitest": "^3.2.4"
+  }
+}

@@ -1,8 +1,19 @@
 # Données locales et personnalisées
 local-data/
+/data/
+personal/
 *.local.*
+fleet.live.json
+**/fleet.live.json
 .env
 .env.*
+
+# Allow public data in bureau-3d
+!bureau-3d/public/data/
+
+# Node.js
+node_modules/
+dist/
 
 # Scènes et rendus locaux
 *.blend

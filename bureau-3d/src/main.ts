@@ -1,0 +1,328 @@
+import { SceneManager } from './components/SceneManager';
+import {
+  createTopBar,
+  createFreeFlyHint,
+  createCameraControls,
+  createFileDropZone,
+  createVisibilityPanel,
+  createFleetList,
+  createInspectorPanel,
+  createPoleLegend,
+  createAssetsPanel,
+} from './components/UI';
+import { createConsolePanel } from './components/ConsolePanel';
+import { createFleetStore } from './hooks/useFleet';
+import { LiveBinding, createLiveToggle } from './stream/liveBinding';
+import {
+  readDemoWanted,
+  releaseScreenWakeLock,
+  requestScreenWakeLock,
+  writeDemoWanted,
+  type WakeLockSentinelLike,
+} from './demo/demoMode';
+import { getModelUrl, getFallbackModelUrl, updateAgent } from './utils/api';
+import type { CameraPreset, SceneNode, FleetData, BotAgent, MiiAppearance } from './types';
+import { teamExploitCount } from './types';
+import './styles.css';
+
+async function main(): Promise<void> {
+  const app = document.getElementById('app');
+  if (!app) throw new Error('App container not found');
+
+  const viewerContainer = document.createElement('div');
+  viewerContainer.id = 'viewer';
+  app.appendChild(viewerContainer);
+
+  const uiContainer = document.createElement('div');
+  uiContainer.id = 'ui';
+  app.appendChild(uiContainer);
+
+  const leftPanel = document.createElement('div');
+  leftPanel.className = 'left-panel';
+  uiContainer.appendChild(leftPanel);
+
+  const rightPanel = document.createElement('div');
+  rightPanel.className = 'right-panel';
+  uiContainer.appendChild(rightPanel);
+
+  const scene = new SceneManager(viewerContainer);
+  const fleet = createFleetStore();
+  let selectedCrewId: string | null = null;
+
+  const flyHint = createFreeFlyHint(uiContainer);
+  const topBar = createTopBar(
+    uiContainer,
+    (mode) => {
+      scene.setCameraMode(mode);
+      flyHint.setText(mode === 'walk'
+        ? 'Marche · ZQSD/WASD · souris verrouillée · manette · joystick gauche'
+        : 'WASD/ZQSD · Clic droit regarder · Q/E haut/bas · Molette avancer');
+      flyHint.setVisible(mode === 'freefly' || mode === 'walk');
+    },
+    (view) => {
+      scene.setView(view);
+    }
+  );
+
+  createCameraControls(leftPanel, (preset: CameraPreset) => {
+    scene.applyPreset(preset.name);
+  });
+
+  let visibilityPanel: { update: (nodes: SceneNode[]) => void };
+
+  createFileDropZone(
+    leftPanel,
+    async (file: File) => {
+      try {
+        await scene.loadGLBFromFile(file);
+        const nodes = scene.getToggleableNodes();
+        visibilityPanel.update(nodes);
+        updateUI();
+      } catch (error) {
+        console.error('Failed to load GLB file:', error);
+      }
+    },
+    async (file: File) => {
+      try {
+        const text = await file.text();
+        const data: FleetData = JSON.parse(text);
+        if (!Array.isArray(data.agents)) {
+          throw new Error('Invalid fleet data: agents must be an array');
+        }
+        fleet.setFleetData(data);
+        updateUI();
+        console.log(`Loaded ${data.agents.length} agents from ${file.name}`);
+      } catch (error) {
+        console.error('Failed to load fleet JSON:', error);
+      }
+    }
+  );
+
+  const poleLegend = createPoleLegend(uiContainer);
+  createAssetsPanel(uiContainer);
+  createConsolePanel(uiContainer);
+
+  const liveBinding = new LiveBinding({
+    host: scene,
+    overlay: uiContainer,
+  });
+  let liveToggle: { setEnabled: (enabled: boolean) => void } | null = null;
+  const topBarEl = uiContainer.querySelector('.top-bar');
+  if (topBarEl instanceof HTMLElement) {
+    liveToggle = createLiveToggle(topBarEl, (enabled) => {
+      void liveBinding.setEnabled(enabled);
+    });
+  }
+
+  const demoButton = document.createElement('button');
+  demoButton.type = 'button';
+  demoButton.className = 'demo-fab';
+  demoButton.textContent = 'Démo';
+  uiContainer.appendChild(demoButton);
+
+  let demoOn = false;
+  let wakeLock: WakeLockSentinelLike | null = null;
+
+  const holdScreen = async () => {
+    if (!demoOn || document.visibilityState !== 'visible') return;
+    wakeLock = await requestScreenWakeLock(navigator);
+  };
+
+  const setDemo = async (enabled: boolean) => {
+    demoOn = enabled;
+    writeDemoWanted(window.localStorage, enabled);
+    demoButton.textContent = enabled ? 'Quitter' : 'Démo';
+    demoButton.classList.toggle('active', enabled);
+    demoButton.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+    uiContainer.classList.toggle('demo-mode', enabled);
+    liveBinding.setDemoPresentation(enabled);
+    scene.setCinematic(enabled);
+    liveToggle?.setEnabled(enabled);
+    await liveBinding.setEnabled(enabled);
+    if (enabled) {
+      await holdScreen();
+      return;
+    }
+    await releaseScreenWakeLock(wakeLock);
+    wakeLock = null;
+    if (new URLSearchParams(window.location.search).get('demo') === '1') {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('demo');
+      window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+    }
+  };
+
+  demoButton.addEventListener('click', () => {
+    void setDemo(!demoOn);
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (demoOn && document.visibilityState === 'visible') void holdScreen();
+  });
+
+  if (readDemoWanted(window.location.search, window.localStorage)) {
+    void setDemo(true);
+  }
+
+  const fleetList = createFleetList(
+    rightPanel,
+    (id: string) => {
+      selectFigure(id);
+      updateUI();
+    },
+    (id: string) => {
+      selectFigure(id);
+      scene.focusOnStation(id);
+      updateUI();
+    }
+  );
+
+  const inspector = createInspectorPanel(
+    uiContainer,
+    async (agentId: string, task: string) => {
+      await fleet.dispatch(agentId, task);
+      updateUI();
+    },
+    async (agentId: string, updates: Partial<Pick<BotAgent, 'bio' | 'mii'>>) => {
+      const result = await updateAgent(agentId, updates);
+      if (result) {
+        const agent = fleet.agents.find((a) => a.id === agentId);
+        if (agent) {
+          if (updates.bio !== undefined) agent.bio = updates.bio;
+          if (updates.mii !== undefined) agent.mii = { ...agent.mii, ...updates.mii } as MiiAppearance;
+          scene.updateMiis(fleet.agents);
+        }
+      }
+    },
+    (agentId: string) => {
+      scene.focusOnStation(agentId);
+    },
+    () => {
+      fleet.selectAgent(null);
+      selectedCrewId = null;
+      updateUI();
+    }
+  );
+
+  function selectFigure(id: string): void {
+    if (fleet.crew.some((member) => member.id === id)) {
+      selectedCrewId = id;
+      fleet.selectAgent(null);
+      return;
+    }
+    selectedCrewId = null;
+    fleet.selectAgent(id);
+  }
+
+  const reticle = document.createElement('div');
+  reticle.className = 'gamepad-reticle hidden';
+  reticle.setAttribute('aria-hidden', 'true');
+  uiContainer.appendChild(reticle);
+
+  function cycleFigure(direction: number): void {
+    const ids = [
+      ...fleet.agents.filter((agent) => agent.status !== 'archived').map((agent) => agent.id),
+      ...fleet.agents.filter((agent) => agent.status === 'archived').map((agent) => agent.id),
+      ...fleet.crew.map((member) => member.id),
+    ];
+    if (ids.length === 0) return;
+    const current = fleet.selectedAgent?.id ?? selectedCrewId;
+    const index = current ? ids.indexOf(current) : -1;
+    const next = ids[(index + direction + ids.length) % ids.length];
+    selectFigure(next);
+    updateUI();
+  }
+
+  scene.setGamepadHandlers({
+    onSelect: (id) => {
+      selectFigure(id);
+      updateUI();
+    },
+    onBack: () => {
+      fleet.selectAgent(null);
+      selectedCrewId = null;
+      updateUI();
+    },
+    onCycle: (direction) => cycleFigure(direction),
+    onToggleMode: () => {
+      const current = scene.getCameraMode();
+      const next = current === 'orbit' ? 'walk' : 'orbit';
+      scene.setCameraMode(next);
+      topBar.setCameraMode(next);
+      flyHint.setText('Marche · ZQSD/WASD · souris verrouillée · manette · joystick gauche');
+      flyHint.setVisible(next === 'walk');
+    },
+    onConnection: (connected) => {
+      topBar.setGamepadConnected(connected);
+      reticle.classList.toggle('hidden', !connected);
+    },
+  });
+
+  scene.setClickHandler((id: string) => {
+    selectFigure(id);
+    updateUI();
+  });
+
+  scene.setDoubleClickHandler((id: string) => {
+    selectFigure(id);
+    scene.focusOnStation(id);
+    updateUI();
+  });
+
+  scene.setMoveHandler(async (id: string, position: [number, number, number]) => {
+    const result = await updateAgent(id, { position });
+    if (result) {
+      const agent = fleet.agents.find((a) => a.id === id);
+      if (agent) {
+        agent.position = position;
+      }
+    }
+  });
+
+  function updateUI(): void {
+    topBar.update(fleet.counts, fleet.aggregateQuota, fleet.source);
+    poleLegend.update(fleet.agents);
+    fleetList.update(fleet.agents, fleet.selectedAgent?.id ?? selectedCrewId, fleet.crew);
+    scene.updateMiis(fleet.agents);
+    scene.updateCrew(fleet.crew);
+
+    const selectedCrew = fleet.crew.find((member) => member.id === selectedCrewId) ?? null;
+    if (fleet.selectedAgent) {
+      inspector.show(fleet.selectedAgent, teamExploitCount(fleet.agents));
+      flyHint.setRaised(true);
+      uiContainer.classList.add('card-open');
+    } else if (selectedCrew) {
+      inspector.showCrew(selectedCrew);
+      flyHint.setRaised(true);
+      uiContainer.classList.add('card-open');
+    } else {
+      inspector.hide();
+      flyHint.setRaised(false);
+      uiContainer.classList.remove('card-open');
+    }
+  }
+
+  try {
+    await scene.loadGLB(getModelUrl());
+    console.log('Model loaded from API');
+  } catch {
+    console.warn('API model unavailable, trying fallback...');
+    try {
+      await scene.loadGLB(getFallbackModelUrl());
+      console.log('Fallback model loaded');
+    } catch (error) {
+      console.error('Failed to load any model:', error);
+    }
+  }
+
+  const toggleableNodes = scene.getToggleableNodes();
+  visibilityPanel = createVisibilityPanel(leftPanel, toggleableNodes, (name, visible) => {
+    scene.setNodeVisibility(name, visible);
+  });
+
+  fleet.subscribe(() => updateUI());
+  await fleet.refresh();
+  updateUI();
+}
+
+main().catch(console.error);

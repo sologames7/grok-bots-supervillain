@@ -1,0 +1,159 @@
+{
+  "version": 1,
+  "ts": "2026-12-28T19:00:00Z",
+  "bots": [
+    {
+      "id": "Bot_01",
+      "label": "Bot 01",
+      "status": "working",
+      "task": "Data analysis routine",
+      "thought": "Processing batch 42",
+      "pole": "Atelier",
+      "color": "violet"
+    },
+    {
+      "id": "Bot_02",
+      "label": "Bot 02",
+      "status": "idle",
+      "task": null,
+      "thought": "Awaiting instructions",
+      "pole": "Veille",
+      "color": "blue"
+    },
+    {
+      "id": "Bot_03",
+      "label": "Bot 03",
+      "status": "working",
+      "task": "Report generation",
+      "thought": "Compiling results",
+      "pole": "Relais",
+      "color": "orange"
+    },
+    {
+      "id": "Bot_04",
+      "label": "Bot 04",
+      "status": "blocked",
+      "task": "External API call",
+      "thought": "Waiting for response",
+      "pole": "Atelier",
+      "color": "violet"
+    },
+    {
+      "id": "Bot_05",
+      "label": "Bot 05",
+      "status": "working",
+      "task": "File indexing",
+      "thought": "Scanning directory structure",
+      "pole": "Veille",
+      "color": "blue"
+    },
+    {
+      "id": "Bot_06",
+      "label": "Bot 06",
+      "status": "idle",
+      "task": null,
+      "thought": "Ready for assignment",
+      "pole": "Relais",
+      "color": "orange"
+    },
+    {
+      "id": "Bot_07",
+      "label": "Bot 07",
+      "status": "offline",
+      "task": null,
+      "thought": "System update in progress",
+      "pole": "Relais",
+      "color": "orange"
+    },
+    {
+      "id": "Bot_08",
+      "label": "Bot 08",
+      "status": "working",
+      "task": "Pattern recognition",
+      "thought": "Analyzing dataset",
+      "pole": "Atelier",
+      "color": "violet"
+    },
+    {
+      "id": "Bot_09",
+      "label": "Bot 09",
+      "status": "idle",
+      "task": null,
+      "thought": "Completed last task",
+      "pole": "Veille",
+      "color": "blue"
+    },
+    {
+      "id": "Bot_10",
+      "label": "Bot 10",
+      "status": "working",
+      "task": "Log aggregation",
+      "thought": "Merging log files",
+      "pole": "Relais",
+      "color": "orange"
+    },
+    {
+      "id": "Bot_11",
+      "label": "Bot 11",
+      "status": "blocked",
+      "task": "Database query",
+      "thought": "Query timeout",
+      "pole": "Relais",
+      "color": "orange"
+    },
+    {
+      "id": "Bot_12",
+      "label": "Bot 12",
+      "status": "working",
+      "task": "Optimization routine",
+      "thought": "Iteration 156 of 500",
+      "pole": "Atelier",
+      "color": "violet"
+    },
+    {
+      "id": "Bot_13",
+      "label": "Bot 13",
+      "status": "idle",
+      "task": null,
+      "thought": "Waiting for work",
+      "pole": "Veille",
+      "color": "blue"
+    },
+    {
+      "id": "Bot_14",
+      "label": "Bot 14",
+      "status": "working",
+      "task": "Data validation",
+      "thought": "Checking integrity",
+      "pole": "Relais",
+      "color": "orange"
+    },
+    {
+      "id": "Bot_15",
+      "label": "Bot 15",
+      "status": "working",
+      "task": "Model training",
+      "thought": "Epoch 45 complete",
+      "pole": "Veille",
+      "color": "blue"
+    },
+    {
+      "id": "CEO_Center",
+      "label": "CEO Center",
+      "status": "working",
+      "task": "Monitoring fleet operations",
+      "thought": "All systems operational",
+      "pole": "Atelier",
+      "color": "violet"
+    }
+  ],
+  "dispatches": [
+    {
+      "id": "Bot_01->Bot_02@2026-12-28T19:00:00Z",
+      "from": "Bot_01",
+      "to": "Bot_02",
+      "task": "Relay batch status",
+      "ts": "2026-12-28T19:00:00Z"
+    }
+  ]
+}

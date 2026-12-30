@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22]
+    defaults:
+      run:
+        working-directory: bureau-3d
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: bureau-3d/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm test
+
+  blender-export:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: bureau-3d
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: bureau-3d/package-lock.json
+      - run: npm ci
+      - run: npx tsx scripts/write-stream-snapshot.ts
+      - name: Install Blender
+        run: |
+          curl -fL --retry 3 -o /tmp/blender.tar.xz https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz \
+            || curl -fL --retry 3 -o /tmp/blender.tar.xz https://ftp.halifax.rwth-aachen.de/blender/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz
+          file /tmp/blender.tar.xz | grep -q 'XZ compressed'
+          sudo mkdir -p /opt/blender
+          sudo tar -xJf /tmp/blender.tar.xz -C /opt/blender --strip-components=1
+          echo "/opt/blender" >> "$GITHUB_PATH"
+      - name: Export example GLB
+        run: |
+          blender -b -P ../blender/stream_to_scene.py -- stream/snapshot.example.json /tmp/fleet-stream.glb
+          test -s /tmp/fleet-stream.glb
+      - name: Verify bot nodes and extras
+        run: node scripts/verify-fleet-glb.mjs /tmp/fleet-stream.glb stream/snapshot.example.json
