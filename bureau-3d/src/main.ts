@@ -11,6 +11,7 @@ import {
   createAssetsPanel,
 } from './components/UI';
 import { createFleetStore } from './hooks/useFleet';
+import { LiveBinding, createLiveToggle } from './stream/liveBinding';
 import { getModelUrl, getFallbackModelUrl, updateAgent } from './utils/api';
 import type { CameraPreset, SceneNode, FleetData, BotAgent, MiiAppearance } from './types';
 import { teamExploitCount } from './types';
@@ -88,6 +89,17 @@ async function main(): Promise<void> {
 
   const poleLegend = createPoleLegend(uiContainer);
   createAssetsPanel(uiContainer);
+
+  const liveBinding = new LiveBinding({
+    host: scene,
+    overlay: uiContainer,
+  });
+  const topBarEl = uiContainer.querySelector('.top-bar');
+  if (topBarEl instanceof HTMLElement) {
+    createLiveToggle(topBarEl, (enabled) => {
+      void liveBinding.setEnabled(enabled);
+    });
+  }
 
   const fleetList = createFleetList(
     rightPanel,

@@ -100,6 +100,17 @@ Create `local-data/fleet.json` with agent data:
 
 The sync server watches this file and broadcasts updates via SSE.
 
+## Fleet stream prototype
+
+`GET /api/fleet/snapshot` returns a generic stream snapshot `{ version, ts, bots[], dispatches[] }`. `GET /api/fleet/stream?mode=delta` emits named SSE frames (`snapshot`, `delta`, `heartbeat`). The existing `/api/fleet/stream` feed stays available for the fleet list.
+
+Enable **Flux live** in the viewer to load `public/models/fleet-stream.glb`, read `bot:<id>` extras, and apply live deltas. Rebuild the GLB with:
+
+```bash
+npx tsx scripts/write-stream-snapshot.ts
+blender -b -P ../blender/stream_to_scene.py -- stream/snapshot.example.json public/models/fleet-stream.glb
+```
+
 ## Vercel Deployment
 
 The published app reads the live fleet from Neon through `/api/fleet` and `/api/health`. `public/data/fleet.example.json` is only the local demo fallback.

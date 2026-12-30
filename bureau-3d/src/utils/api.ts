@@ -76,6 +76,7 @@ export function createEventSource(onMessage: (data: FleetData) => void): EventSo
     eventSource.onmessage = (event) => {
       try {
         const data = JSON.parse(event.data);
+        if (!data || !Array.isArray(data.agents)) return;
         onMessage(data);
       } catch {
         console.warn('Invalid SSE message');
