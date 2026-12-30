@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.local/bureau-3d/stream/fleet-stream.schema.json",
+  "title": "Fleet stream",
+  "description": "Generic live fleet snapshot and NDJSON delta events. Example identifiers only.",
+  "oneOf": [
+    { "$ref": "#/$defs/snapshot" },
+    { "$ref": "#/$defs/event" }
+  ],
+  "$defs": {
+    "status": {
+      "type": "string",
+      "enum": ["idle", "working", "blocked", "offline"]
+    },
+    "botId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,64}$"
+    },
+    "timestamp": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40
+    },
+    "thought": {
+      "type": ["string", "null"],
+      "maxLength": 140
+    },
+    "task": {
+      "type": ["string", "null"],
+      "maxLength": 140
+    },
+    "bot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label", "status", "task", "thought", "pole", "color"],
+      "properties": {
+        "id": { "$ref": "#/$defs/botId" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "status": { "$ref": "#/$defs/status" },
+        "task": { "$ref": "#/$defs/task" },
+        "thought": { "$ref": "#/$defs/thought" },
+        "pole": { "type": ["string", "null"], "maxLength": 48 },
+        "color": {
+          "type": ["string", "null"],
+          "enum": ["violet", "blue", "orange", "cyan", "red", "yellow", "green", null]
+        }
+      }
+    },
+    "dispatch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "from", "to", "task", "ts"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 96 },
+        "from": { "$ref": "#/$defs/botId" },
+        "to": { "$ref": "#/$defs/botId" },
+        "task": { "$ref": "#/$defs/task" },
+        "ts": { "$ref": "#/$defs/timestamp" }
+      }
+    },
+    "snapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "ts", "bots", "dispatches"],
+      "properties": {
+        "version": { "type": "integer", "const": 1 },
+        "ts": { "$ref": "#/$defs/timestamp" },
+        "bots": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/bot" }
+        },
+        "dispatches": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/dispatch" }
+        }
+      }
+    },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "botId", "ts", "payload"],
+      "properties": {
+        "type": { "type": "string", "enum": ["status", "task", "thought", "dispatch"] },
+        "botId": { "$ref": "#/$defs/botId" },
+        "ts": { "$ref": "#/$defs/timestamp" },
+        "payload": { "type": "object" }
+      }
+    }
+  }
+}

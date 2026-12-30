@@ -52,6 +52,7 @@ export class SceneManager {
   private onGamepadToggleMode: (() => void) | null = null;
   private onGamepadConnection: ((connected: boolean) => void) | null = null;
 
+  private frameListeners = new Set<(time: number, dt: number) => void>();
   private onNodeClick: ((id: string) => void) | null = null;
   private onNodeDoubleClick: ((id: string) => void) | null = null;
   private onAgentMove: ((id: string, position: [number, number, number]) => void) | null = null;
@@ -83,7 +84,7 @@ export class SceneManager {
     );
     this.camera.position.set(9.5, 7.2, 13.5);
 
-    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     this.renderer.setSize(container.clientWidth, container.clientHeight);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
@@ -379,6 +380,7 @@ export class SceneManager {
     });
     this.advanceSpawns();
     if (this.view === 'ship') this.ship.animate(time);
+    this.frameListeners.forEach((listener) => listener(time, dt));
 
     this.renderer.render(this.scene, this.camera);
   };
@@ -885,6 +887,22 @@ export class SceneManager {
 
   getMii(agentId: string): MiiAvatar | undefined {
     return this.miis.get(agentId);
+  }
+
+  getScene(): THREE.Scene {
+    return this.scene;
+  }
+
+  getCamera(): THREE.Camera {
+    return this.camera;
+  }
+
+  getCanvas(): HTMLCanvasElement {
+    return this.renderer.domElement;
+  }
+
+  addFrameListener(listener: (time: number, dt: number) => void): void {
+    this.frameListeners.add(listener);
   }
 
   dispose(): void {
