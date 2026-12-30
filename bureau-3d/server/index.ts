@@ -5,6 +5,7 @@ import { fileURLToPath } from 'url';
 import pg from 'pg';
 import { getIdentity } from '../cursor/identity.ts';
 import { listAssets, resolveAssetFile } from '../api/assets-store.js';
+import { createStreamHub, writeSnapshotResponse } from './stream.ts';
 
 const { Pool } = pg;
 
@@ -283,6 +284,7 @@ async function initDatabase(): Promise<void> {
       if (row) {
         fleetData = normalizeFleet(row.payload);
         lastDbUpdatedAt = row.updated_at;
+        streamHub.publishFleet(fleetData);
         console.log('Loaded fleet data from database');
       }
 
@@ -395,12 +397,14 @@ function saveFleetData(data: FleetData): void {
 
 let fleetData = loadFleetData();
 const sseClients: Set<http.ServerResponse> = new Set();
+const streamHub = createStreamHub(fleetData);
 
 function broadcastUpdate(): void {
   const message = `data: ${JSON.stringify(fleetPayload())}\n\n`;
   sseClients.forEach((client) => {
     client.write(message);
   });
+  streamHub.publishFleet(fleetData);
 }
 
 function checkAuth(req: http.IncomingMessage): boolean {
@@ -716,7 +720,22 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (url.pathname === '/api/fleet/snapshot' && req.method === 'GET') {
+    writeSnapshotResponse(res, streamHub.snapshot(), corsHeaders);
+    return;
+  }
+
+  if (url.pathname === '/api/fleet/snapshot' && req.method !== 'GET' && req.method !== 'OPTIONS') {
+    jsonError(res, 405, corsHeaders, 'Method not allowed');
+    return;
+  }
+
   if (url.pathname === '/api/fleet/stream' && req.method === 'GET') {
+    if (url.searchParams.get('mode') === 'delta') {
+      streamHub.addClient(req, res, corsHeaders);
+      return;
+    }
+
     res.writeHead(200, {
       ...corsHeaders,
       'Content-Type': 'text/event-stream',
@@ -1038,6 +1057,8 @@ async function main(): Promise<void> {
     console.log(`Bureau 3D server running on http://localhost:${PORT}`);
     console.log(`Fleet API: GET/POST /api/fleet`);
     console.log(`Fleet SSE: GET /api/fleet/stream`);
+    console.log(`Fleet stream snapshot: GET /api/fleet/snapshot`);
+    console.log(`Fleet stream deltas: GET /api/fleet/stream?mode=delta`);
     console.log(`Health: GET /api/health`);
     console.log(`Model API: GET /api/model/current.glb, POST /api/model`);
     console.log(`Database: ${dbPool ? 'connected' : 'not configured'}`);

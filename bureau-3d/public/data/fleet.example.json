@@ -627,5 +627,14 @@
       "kind": "human",
       "room": "pont"
     }
+  ],
+  "dispatches": [
+    {
+      "id": "Bot_01->Bot_02@2026-12-28T19:00:00Z",
+      "from": "Bot_01",
+      "to": "Bot_02",
+      "task": "Relay batch status",
+      "ts": "2026-12-28T19:00:00Z"
+    }
   ]
 }
