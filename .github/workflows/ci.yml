@@ -28,3 +28,24 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: npm test
+
+  blender-export:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: bureau-3d
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: bureau-3d/package-lock.json
+      - run: npm ci
+      - run: npx tsx scripts/write-stream-snapshot.ts
+      - name: Install Blender
+        run: sudo apt-get update && sudo apt-get install -y blender
+      - name: Export example GLB
+        run: blender -b -P ../blender/stream_to_scene.py -- stream/snapshot.example.json /tmp/fleet-stream.glb
+      - name: Verify bot nodes and extras
+        run: node scripts/verify-fleet-glb.mjs /tmp/fleet-stream.glb stream/snapshot.example.json

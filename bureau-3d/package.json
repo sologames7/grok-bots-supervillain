@@ -9,6 +9,8 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "stream:snapshot": "tsx scripts/write-stream-snapshot.ts",
+    "stream:verify-glb": "node scripts/verify-fleet-glb.mjs",
     "server": "tsx server/index.ts",
     "start": "tsx server/index.ts",
     "dev:all": "concurrently \"npm run dev\" \"npm run server\""
@@ -19,6 +21,7 @@
     "tsx": "^4.19.0"
   },
   "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
     "@types/node": "^22.10.0",
     "@types/pg": "^8.23.1",
     "@types/three": "^0.170.0",
