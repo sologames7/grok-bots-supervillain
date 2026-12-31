@@ -11,6 +11,10 @@ import { FreeFlyControls } from './FreeFlyControls';
 import { ShipDeck } from './ShipDeck';
 import { GamepadInput } from './GamepadInput';
 import { WalkControls } from './WalkControls';
+import { COMMAND_DECK_ROTATION_Y, commandDeckPosition } from '@/command/placement';
+import { SurfaceRegistry, mergeStaticMeshes, simplifyDeckMaterials, stripHugeLights } from '@/command/surfaces';
+import { demoGareBoard, demoGareSnapshot, paintGareBoard, type GareTextureBoard } from '@/command/gareTexture';
+import type { FleetSnapshot } from '../../stream/schema';
 
 export type CameraMode = 'orbit' | 'freefly' | 'walk';
 export type SceneView = 'ship' | 'hq';
@@ -25,6 +29,7 @@ export class SceneManager {
   private walk: WalkControls;
   private cameraMode: CameraMode = 'orbit';
   private cinematic = false;
+  private deckViewHold = false;
   private cinematicAngle = 0.4;
   private loader: GLTFLoader;
   private raycaster: THREE.Raycaster;
@@ -39,6 +44,11 @@ export class SceneManager {
   private crewGroup: THREE.Group;
   private loadedModel: THREE.Group | null = null;
   private ship: ShipDeck;
+  private surfaces = new SurfaceRegistry();
+  private gareCanvas: HTMLCanvasElement | null = null;
+  private gareTexture: THREE.CanvasTexture | null = null;
+  private gareDemo = false;
+  private gareTimer = 0;
   private view: SceneView = 'ship';
   private lastAgents: BotAgent[] = [];
   private lastCrew: CrewMember[] = [];
@@ -132,6 +142,7 @@ export class SceneManager {
 
     this.ship = new ShipDeck();
     this.scene.add(this.ship.group);
+    void this.loadCommandDeck();
     this.walk.setColliders(this.ship.walkColliders());
 
     const mobile = Math.min(window.innerWidth, window.innerHeight) < 500;
@@ -366,7 +377,7 @@ export class SceneManager {
 
     this.pollGamepad(dt);
 
-    if (this.cinematic) {
+    if (this.cinematic && !this.deckViewHold) {
       this.advanceCinematic(dt);
     } else if (this.cameraMode === 'orbit') {
       this.controls.update();
@@ -620,7 +631,139 @@ export class SceneManager {
     }
   }
 
+  focusCommandDeck(): void {
+    if (this.view !== 'ship') this.setView('ship');
+    if (this.cameraMode !== 'orbit') this.setCameraMode('orbit');
+    this.userMovedCamera = true;
+    this.deckViewHold = true;
+    this.controls.enabled = this.cameraMode === 'orbit';
+    const [, deckY, deckZ] = commandDeckPosition();
+    const portrait = this.container.clientWidth < this.container.clientHeight;
+    this.animateCameraTo(
+      new THREE.Vector3(portrait ? 12.5 : 9.5, deckY + (portrait ? 11.5 : 8.4), deckZ + (portrait ? 14.5 : 11.2)),
+      new THREE.Vector3(0, deckY + 1.1, deckZ - 0.4)
+    );
+  }
+
+  focusRenderRoom(): void {
+    if (this.view !== 'ship') this.setView('ship');
+    if (this.cameraMode !== 'orbit') this.setCameraMode('orbit');
+    this.userMovedCamera = true;
+    this.deckViewHold = true;
+    this.controls.enabled = this.cameraMode === 'orbit';
+    const [, deckY, deckZ] = commandDeckPosition();
+    const portrait = this.container.clientWidth < this.container.clientHeight;
+    this.animateCameraTo(
+      new THREE.Vector3(-3.3, deckY + 1.7, deckZ - (portrait ? 5.6 : 1.6)),
+      new THREE.Vector3(-3.3, deckY + 1.45, deckZ + 3.2)
+    );
+  }
+
+  setSurfaceTexture(name: string, texture: THREE.Texture): boolean {
+    return this.surfaces.setSurfaceTexture(name, texture);
+  }
+
+  setGareDemo(enabled: boolean): void {
+    this.gareDemo = enabled;
+    void this.refreshGareScreen();
+  }
+
+  private async loadCommandDeck(): Promise<void> {
+    try {
+      const gltf = await this.loader.loadAsync('/models/command_deck.glb');
+      const root = gltf.scene.getObjectByName('Command_Deck') ?? gltf.scene;
+      const [x, y, z] = commandDeckPosition();
+      root.position.set(x, y, z);
+      root.rotation.set(0, COMMAND_DECK_ROTATION_Y, 0);
+      stripHugeLights(root);
+      simplifyDeckMaterials(root);
+      root.traverse((child) => {
+        if (child instanceof THREE.Mesh) {
+          child.castShadow = false;
+          child.receiveShadow = true;
+        }
+      });
+      const deckLayer = 1;
+      this.camera.layers.enable(deckLayer);
+      const hemi = new THREE.HemisphereLight(0xf4efe4, 0x3a3128, 0.16);
+      hemi.name = 'CommandDeckHemi';
+      hemi.layers.set(deckLayer);
+      root.add(hemi);
+      const office = new THREE.PointLight(0xffe2b8, 1.4, 7, 2);
+      office.position.set(-3.2, 2.2, 0);
+      office.layers.set(deckLayer);
+      const renderRoom = new THREE.PointLight(0xd6e6ff, 1.2, 7, 2);
+      renderRoom.position.set(3.4, 2.2, 0);
+      renderRoom.layers.set(deckLayer);
+      root.add(office, renderRoom);
+      this.surfaces.registerFrom(root);
+      mergeStaticMeshes(root);
+      root.traverse((child) => {
+        child.layers.enable(deckLayer);
+        child.matrixAutoUpdate = false;
+        child.updateMatrix();
+      });
+      root.updateMatrixWorld(true);
+      this.ship.group.add(root);
+      this.startGareScreen();
+      const deck = new URLSearchParams(window.location.search).get('deck');
+      if (deck === 'screen') this.focusRenderRoom();
+      else if (deck === '1') this.focusCommandDeck();
+    } catch (error) {
+      console.warn('Command deck unavailable', error);
+    }
+  }
+
+  private startGareScreen(): void {
+    this.gareCanvas = document.createElement('canvas');
+    this.gareCanvas.width = 1280;
+    this.gareCanvas.height = 720;
+    this.gareTexture = new THREE.CanvasTexture(this.gareCanvas);
+    this.gareTexture.colorSpace = THREE.SRGBColorSpace;
+    this.gareTexture.flipY = false;
+    this.setSurfaceTexture('Render_Screen_Video', this.gareTexture);
+    void this.refreshGareScreen();
+    window.clearInterval(this.gareTimer);
+    this.gareTimer = window.setInterval(() => {
+      void this.refreshGareScreen();
+    }, 4000);
+  }
+
+  private async refreshGareScreen(): Promise<void> {
+    if (!this.gareCanvas || !this.gareTexture) return;
+    const demo = this.gareDemo || new URLSearchParams(window.location.search).get('demo') === '1';
+    let snapshot = demo ? demoGareSnapshot() : null;
+    let board: GareTextureBoard = demo
+      ? demoGareBoard()
+      : { moteur1_eur: null, usage_cost: null, consignes: [], pending_decisions: 0 };
+    if (!demo) {
+      try {
+        const response = await fetch('/api/fleet/snapshot', { cache: 'no-store' });
+        if (response.ok) snapshot = await response.json() as FleetSnapshot;
+      } catch {
+        snapshot = null;
+      }
+      try {
+        const response = await fetch('/api/gare/board', { cache: 'no-store' });
+        if (response.ok) board = await response.json() as GareTextureBoard;
+      } catch {
+        // Empty figures stay as a dash.
+      }
+    }
+    paintGareBoard(
+      this.gareCanvas,
+      snapshot ?? { version: 1, ts: new Date().toISOString(), bots: [], dispatches: [] },
+      board,
+      demo
+    );
+    this.gareTexture.needsUpdate = true;
+  }
+
   applyPreset(presetName: string): void {
+    if (presetName === 'Commandement') {
+      this.focusCommandDeck();
+      return;
+    }
     if (this.view === 'ship' && (presetName === 'Overview' || presetName === 'Reset')) {
       this.userMovedCamera = false;
       this.frameDefaultCamera();
@@ -726,6 +869,7 @@ export class SceneManager {
 
   setCinematic(enabled: boolean): void {
     this.cinematic = enabled;
+    if (!enabled) this.deckViewHold = false;
     this.ship.setPoleLabelsVisible(!enabled);
     if (enabled) {
       if (this.cameraMode !== 'orbit') this.setCameraMode('orbit');
@@ -863,6 +1007,7 @@ export class SceneManager {
     if (pad.backEdge) this.onGamepadBack?.();
     if (pad.cycleEdge) this.onGamepadCycle?.(pad.cycleEdge);
     if (pad.toggleEdge) this.onGamepadToggleMode?.();
+    if (pad.deckEdge) this.focusCommandDeck();
   }
 
   private applyOrbitGamepad(

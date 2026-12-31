@@ -30,6 +30,7 @@ export function createTopBar(
     </div>
     <button type="button" class="mode-btn assets-toggle">Assets</button>
     <button type="button" class="mode-btn console-toggle">Console</button>
+    <button type="button" class="mode-btn deck-toggle">Poupe</button>
     <div class="top-bar-stats">
       <span class="stat active"><span class="count">0</span> Active</span>
       <span class="stat idle"><span class="count">0</span> Idle</span>

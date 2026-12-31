@@ -40,6 +40,11 @@ export const CAMERA_PRESETS: CameraPreset[] = [
     position: [13, 13, 15],
     target: [0, 0.5, 0],
   },
+  {
+    name: 'Commandement',
+    position: [0.4, 4.1, 9.3],
+    target: [1.6, 2.0, 17.0],
+  },
 ];
 
 export const FALLBACK_POSITIONS: Record<string, [number, number, number]> = {

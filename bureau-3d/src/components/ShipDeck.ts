@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { BotAgent, CrewMember } from '@/types';
 import { poleHex } from '@/types';
 import { RaftModules } from './RaftModules';
+import { sternPlatformSize } from '@/command/placement';
 
 export type ShipRoom = 'vision' | 'bureau' | 'pont';
 
@@ -110,6 +111,10 @@ export class ShipDeck {
 
     this.group.add(box(9.2, 1.1, 22, HULL, 0, -0.15, 0.6));
     this.group.add(box(8.4, 0.16, 20.2, WOOD, 0, 0.46, 0.5));
+    const stern = sternPlatformSize();
+    const sternDeck = box(stern.width, stern.height, stern.depth, WOOD, stern.x, stern.y, stern.z);
+    sternDeck.name = 'SternPlatform';
+    this.group.add(sternDeck);
 
     const bow = new THREE.Mesh(new THREE.ConeGeometry(3.5, 3.2, 4), mat(HULL, 0.78));
     bow.rotation.x = Math.PI / 2;
@@ -117,7 +122,7 @@ export class ShipDeck {
     bow.position.set(0, -0.05, -10.2);
     this.group.add(bow);
 
-    this.group.add(box(8.6, 0.7, 0.18, RAIL, 0, 0.95, 10.4));
+    this.group.add(box(16.8, 0.7, 0.18, RAIL, 0, 0.95, 21.05));
     this.group.add(box(0.18, 0.7, 19.6, RAIL, -4.3, 0.95, 0.5));
     this.group.add(box(0.18, 0.7, 19.6, RAIL, 4.3, 0.95, 0.5));
     this.group.add(box(2.2, 0.1, 2.4, WOOD_DARK, 3.1, 0.58, 8.6));
@@ -278,7 +283,7 @@ export class ShipDeck {
     return [
       { minX: -4.55, maxX: -4.02, minZ: -9.5, maxZ: 10.5 },
       { minX: 4.02, maxX: 4.55, minZ: -9.5, maxZ: 10.5 },
-      { minX: -4.4, maxX: 4.4, minZ: 10.15, maxZ: 10.7 },
+      { minX: -8.4, maxX: 8.4, minZ: 20.85, maxZ: 21.25 },
       { minX: -3.4, maxX: 3.4, minZ: -10.6, maxZ: -9.45 },
       { minX: -0.3, maxX: 0.3, minZ: 0.9, maxZ: 1.5 },
       { minX: -3.3, maxX: 0.3, minZ: -0.95, maxZ: 1.75 },

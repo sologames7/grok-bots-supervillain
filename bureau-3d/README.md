@@ -75,6 +75,8 @@ The mobile **Démo** button, or `/?demo=1`, turns the live fleet stream on and k
 
 ## Gare board
 
+The command deck sits at the stern. Open it with `/?deck=1`, the **Poupe** button, the `P` key, or gamepad button Y. `/?deck=screen` looks at the render-room board. `/?demo=1&deck=screen` keeps the demo fleet on that screen.
+
 `/gare` is a full-screen departure board for a TV, tablet, or phone. It reads `/api/fleet/snapshot` and `/api/fleet/stream?mode=delta`, with one row per pole and per bot. `/gare?demo=1` uses clearly fake example figures.
 
 Status colours:
