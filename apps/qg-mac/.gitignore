@@ -1,0 +1,8 @@
+.build/
+.swiftpm/
+DerivedData/
+*.app
+*.zip
+Snapshots/
+dist/
+.DS_Store

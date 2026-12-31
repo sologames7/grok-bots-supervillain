@@ -1,0 +1,181 @@
+name: QG macOS
+
+on:
+  push:
+    paths:
+      - "apps/qg-mac/**"
+      - ".github/workflows/qg-mac.yml"
+  pull_request:
+    paths:
+      - "apps/qg-mac/**"
+      - ".github/workflows/qg-mac.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qg-mac-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26, macos-15-intel]
+    continue-on-error: true
+    timeout-minutes: 30
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: apps/qg-mac
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        run: |
+          if [ "$(uname -m)" = "x86_64" ]; then
+            swift build -c release --product QG --arch arm64 --arch x86_64
+          else
+            swift build -c release
+          fi
+
+      - name: Test
+        run: |
+          if [ "$(uname -m)" = "x86_64" ]; then
+            # ImageRenderer/Metal peut abort sur les runners Intel sans GPU.
+            swift test --skip SnapshotRenderTests
+          else
+            swift test
+          fi
+
+      - name: Assemble and ad-hoc sign QG.app
+        run: |
+          chmod +x Scripts/assemble-app.sh Scripts/make-gif.sh
+          if [ "$(uname -m)" = "x86_64" ]; then
+            UNIVERSAL=1 ./Scripts/assemble-app.sh
+          else
+            ./Scripts/assemble-app.sh
+          fi
+          codesign -dv --verbose=2 dist/QG.app
+          lipo -info dist/QG.app/Contents/MacOS/QG || true
+          ditto -c -k --keepParent dist/QG.app "dist/QG-macOS-${{ matrix.os }}.zip"
+          cp "dist/QG-macOS-${{ matrix.os }}.zip" dist/QG-macOS.zip
+
+      - name: Render demo snapshots and GIF
+        run: |
+          mkdir -p dist/snapshots
+          if [ "$(uname -m)" = "x86_64" ]; then
+            if swift run -c release QGSnapshots dist/snapshots; then
+              if ! command -v ffmpeg >/dev/null 2>&1; then
+                brew install ffmpeg
+              fi
+              ./Scripts/make-gif.sh dist/snapshots dist/qg-demo.gif
+            else
+              echo "Captures ImageRenderer indisponibles sur ce runner Intel"
+            fi
+          else
+            swift run -c release QGSnapshots dist/snapshots
+            if ! command -v ffmpeg >/dev/null 2>&1; then
+              brew install ffmpeg
+            fi
+            ./Scripts/make-gif.sh dist/snapshots dist/qg-demo.gif
+          fi
+          ls -la dist dist/snapshots || true
+
+      - name: Upload runner artifacts
+        if: runner.arch != 'X64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: QG-macOS-${{ matrix.os }}
+          path: |
+            apps/qg-mac/dist/QG-macOS-${{ matrix.os }}.zip
+            apps/qg-mac/dist/qg-demo.gif
+            apps/qg-mac/dist/snapshots/*.png
+          if-no-files-found: error
+
+      - name: Upload Intel runner artifacts
+        if: runner.arch == 'X64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: QG-macOS-${{ matrix.os }}
+          path: |
+            apps/qg-mac/dist/QG-macOS-${{ matrix.os }}.zip
+            apps/qg-mac/dist/qg-demo.gif
+            apps/qg-mac/dist/snapshots/*.png
+          if-no-files-found: warn
+
+      - name: Upload QG-macOS.zip from first successful runner
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: QG-macOS.zip
+          path: apps/qg-mac/dist/QG-macOS.zip
+          if-no-files-found: error
+
+      - name: Upload demo GIF from first successful runner
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: QG-demo-gif
+          path: apps/qg-mac/dist/qg-demo.gif
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download matrix artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+        continue-on-error: true
+
+      - name: Publish first successful QG-macOS.zip
+        run: |
+          set -euo pipefail
+          ls -la artifacts || true
+          chosen=""
+          for os in macos-15 macos-26 macos-15-intel; do
+            candidate="$(find "artifacts/QG-macOS-${os}" -name "QG-macOS-${os}.zip" -print -quit 2>/dev/null || true)"
+            if [ -n "$candidate" ] && [ -f "$candidate" ]; then
+              chosen="$candidate"
+              echo "Using artifact from ${os}"
+              break
+            fi
+          done
+          if [ -z "$chosen" ]; then
+            echo "No successful macOS build artifact found"
+            exit 1
+          fi
+          mkdir -p dist
+          cp "$chosen" dist/QG-macOS.zip
+          gif=""
+          for os in macos-15 macos-26 macos-15-intel; do
+            candidate="$(find "artifacts/QG-macOS-${os}" -name "qg-demo.gif" -print -quit 2>/dev/null || true)"
+            if [ -n "$candidate" ] && [ -f "$candidate" ]; then
+              gif="$candidate"
+              break
+            fi
+          done
+          if [ -n "$gif" ]; then
+            cp "$gif" dist/qg-demo.gif
+          fi
+
+      - name: Upload QG-macOS.zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: QG-macOS.zip
+          path: dist/QG-macOS.zip
+          if-no-files-found: error
+          overwrite: true
+
+      - name: Upload demo GIF
+        if: hashFiles('dist/qg-demo.gif') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: QG-demo-gif
+          path: dist/qg-demo.gif
+          if-no-files-found: error
+          overwrite: true
