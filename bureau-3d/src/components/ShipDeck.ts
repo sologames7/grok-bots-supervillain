@@ -88,6 +88,7 @@ function cardSprite(title: string, body: string, accent = '#c9842a'): THREE.Spri
 export class ShipDeck {
   readonly group = new THREE.Group();
   private cards = new THREE.Group();
+  private interiors = new THREE.Group();
   private holo: THREE.Mesh[] = [];
   private labels: THREE.Sprite[] = [];
   private raft = new RaftModules();
@@ -96,7 +97,9 @@ export class ShipDeck {
     this.group.name = 'ShipDeck';
     this.cards.name = 'BureauCards';
     this.build();
-    this.group.add(this.cards);
+    this.interiors.name = 'BoatInteriors';
+    this.group.add(this.interiors);
+    this.interiors.add(this.cards);
     this.group.add(this.raft.group);
   }
 
@@ -142,14 +145,14 @@ export class ShipDeck {
     sail.position.set(0.1, 4.4, 1.2);
     this.group.add(sail);
 
-    this.group.add(box(5.2, 0.08, 4.2, 0x102028, 0, 0.58, -5.6));
+    this.interiors.add(box(5.2, 0.08, 4.2, 0x102028, 0, 0.58, -5.6));
     const visionRing = new THREE.Mesh(
       new THREE.TorusGeometry(1.7, 0.035, 6, 28),
       new THREE.MeshBasicMaterial({ color: CYAN })
     );
     visionRing.rotation.x = Math.PI / 2;
     visionRing.position.set(0, 0.68, -5.6);
-    this.group.add(visionRing);
+    this.interiors.add(visionRing);
 
     for (let i = 0; i < 3; i++) {
       const panel = new THREE.Mesh(
@@ -164,34 +167,34 @@ export class ShipDeck {
       const angle = (i / 3) * Math.PI * 2;
       panel.position.set(Math.cos(angle) * 2.1, 1.7, -5.6 + Math.sin(angle) * 1.4);
       panel.lookAt(0, 1.7, -5.6);
-      this.group.add(panel);
+      this.interiors.add(panel);
       this.holo.push(panel);
     }
 
-    this.group.add(box(3.4, 1.5, 2.6, WOOD_DARK, -1.5, 1.3, 0.4));
-    this.group.add(box(2.2, 0.12, 1.1, 0x4a301c, -1.5, 0.95, 1.7));
-    this.group.add(box(7.2, 0.06, 7.2, 0x2c2116, -0.2, 0.56, 5.6));
+    this.interiors.add(box(3.4, 1.5, 2.6, WOOD_DARK, -1.5, 1.3, 0.4));
+    this.interiors.add(box(2.2, 0.12, 1.1, 0x4a301c, -1.5, 0.95, 1.7));
+    this.interiors.add(box(7.2, 0.06, 7.2, 0x2c2116, -0.2, 0.56, 5.6));
 
     const visionLabel = labelSprite('Salle de vision', '#7ee7f2');
     visionLabel.position.set(0, 3.1, -5.6);
-    this.group.add(visionLabel);
+    this.interiors.add(visionLabel);
 
     const bureauLabel = labelSprite('Bureau', '#e7c27a');
     bureauLabel.position.set(-1.5, 2.7, 0.4);
-    this.group.add(bureauLabel);
+    this.interiors.add(bureauLabel);
 
     const pontLabel = labelSprite('Pont', '#d7c4a0');
     pontLabel.position.set(0.2, 2.5, 4.8);
-    this.group.add(pontLabel);
+    this.interiors.add(pontLabel);
     this.labels.push(visionLabel, bureauLabel, pontLabel);
 
     const lamp = new THREE.PointLight(AMBER, 1.1, 16, 2);
     lamp.position.set(0, 3.2, 1);
-    this.group.add(lamp);
+    this.interiors.add(lamp);
 
     const holoLight = new THREE.PointLight(CYAN, 0.8, 10, 2);
     holoLight.position.set(0, 2.2, -5.6);
-    this.group.add(holoLight);
+    this.interiors.add(holoLight);
   }
 
   animate(time: number): void {
@@ -271,6 +274,11 @@ export class ShipDeck {
 
   setPoleLabelsVisible(visible: boolean): void {
     this.raft.setLabelsVisible(visible);
+  }
+
+  setBoatInteriorVisible(visible: boolean): void {
+    this.interiors.visible = visible;
+    this.raft.group.visible = visible;
   }
 
   setWalkLabels(visible: boolean): void {

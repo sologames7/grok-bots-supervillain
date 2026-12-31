@@ -330,7 +330,10 @@ async function main(): Promise<void> {
     scene.setNodeVisibility(name, visible);
   });
 
-  fleet.subscribe(() => updateUI());
+  fleet.subscribe(() => {
+    updateUI();
+    scene.refreshGareBoard();
+  });
   await fleet.refresh();
   updateUI();
   const deckQuery = new URLSearchParams(window.location.search).get('deck');

@@ -65,7 +65,37 @@ export class SurfaceRegistry {
   }
 }
 
-/** Bake static meshes that share a material into one draw call. Display planes stay separate. */
+const KEEP_SEPARATE = /^(Door_|Avatar_)/;
+const DECK_SHELL = /^(Wall_|Floor_|Cutaway_|Door_)/;
+
+function deckShell(object: THREE.Object3D): boolean {
+  let current: THREE.Object3D | null = object;
+  while (current) {
+    if (DECK_SHELL.test(current.name)) return true;
+    current = current.parent;
+  }
+  return false;
+}
+
+export function stripDeckLights(root: THREE.Object3D): number {
+  const doomed: THREE.Object3D[] = [];
+  root.traverse((child) => {
+    if (child instanceof THREE.Light) doomed.push(child);
+  });
+  for (const light of doomed) light.parent?.remove(light);
+  return doomed.length;
+}
+
+function keptSeparate(object: THREE.Object3D): boolean {
+  let current: THREE.Object3D | null = object;
+  while (current) {
+    if (KEEP_SEPARATE.test(current.name) || DISPLAY_SURFACES.some((surface) => surface.name === current?.name)) return true;
+    current = current.parent;
+  }
+  return false;
+}
+
+/** Bake static meshes that share a material into one draw call. Display planes, doors, and avatars stay separate. */
 export function mergeStaticMeshes(root: THREE.Object3D): number {
   const keep = new Set(DISPLAY_SURFACES.map((surface) => surface.name));
   const buckets = new Map<string, Array<{ mesh: THREE.Mesh; geometry: THREE.BufferGeometry }>>();
@@ -73,12 +103,15 @@ export function mergeStaticMeshes(root: THREE.Object3D): number {
   const inverseRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
 
   root.traverse((child) => {
-    if (!(child instanceof THREE.Mesh) || keep.has(child.name)) return;
+    if (!(child instanceof THREE.Mesh) || keep.has(child.name) || keptSeparate(child)) return;
     if (Array.isArray(child.material)) return;
-    const geometry = child.geometry.index ? child.geometry.toNonIndexed() : child.geometry.clone();
+    const geometry = child.geometry.clone();
     const relative = new THREE.Matrix4().multiplyMatrices(inverseRoot, child.matrixWorld);
     geometry.applyMatrix4(relative);
-    const signature = `${child.material.uuid}|${Object.keys(geometry.attributes).sort().join(',')}`;
+    const materialKey = child.material.name || child.material.uuid;
+    const part = deckShell(child) ? 'shell' : 'interior';
+    child.userData.deckInterior = part === 'interior';
+    const signature = `${part}|${materialKey}|${Object.keys(geometry.attributes).sort().join(',')}`;
     const list = buckets.get(signature) ?? [];
     list.push({ mesh: child, geometry });
     buckets.set(signature, list);
@@ -97,7 +130,8 @@ export function mergeStaticMeshes(root: THREE.Object3D): number {
     const combined = new THREE.Mesh(geometry, material);
     combined.name = `Merged_${material.name || 'deck'}`;
     combined.castShadow = false;
-    combined.receiveShadow = true;
+    combined.receiveShadow = false;
+    combined.userData.deckInterior = entries[0].mesh.userData.deckInterior === true;
     root.add(combined);
     for (const entry of entries) entry.mesh.parent?.remove(entry.mesh);
     merged += entries.length;
@@ -129,6 +163,14 @@ export function simplifyDeckMaterials(root: THREE.Object3D): number {
     });
     child.material = material;
     converted += 1;
+  });
+  const shared = new Map<string, THREE.MeshStandardMaterial>();
+  root.traverse((child) => {
+    if (!(child instanceof THREE.Mesh) || Array.isArray(child.material)) return;
+    if (!(child.material instanceof THREE.MeshStandardMaterial) || !child.material.name) return;
+    const existing = shared.get(child.material.name);
+    if (existing) child.material = existing;
+    else shared.set(child.material.name, child.material);
   });
   return converted;
 }

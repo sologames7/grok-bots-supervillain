@@ -8,7 +8,7 @@ import {
   raftOverlapsCommandDeck,
   sternPlatformSize,
 } from '../src/command/placement';
-import { DISPLAY_SURFACES, SurfaceRegistry } from '../src/command/surfaces';
+import { DISPLAY_SURFACES, SurfaceRegistry, mergeStaticMeshes } from '../src/command/surfaces';
 import { layoutRaft } from '../src/raft/layout';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -59,5 +59,20 @@ describe('display surface registry', () => {
     expect(material?.map).toBe(texture);
     expect(material?.emissiveMap).toBe(texture);
     expect(registry.setSurfaceTexture('Missing_Screen', texture)).toBe(false);
+  });
+
+  it('merges static deck meshes and keeps doors, avatars, and screens apart', () => {
+    const root = new THREE.Group();
+    const material = new THREE.MeshStandardMaterial({ name: 'Wood' });
+    for (const name of ['Wall_A', 'Wall_B', 'Door_Entree', 'Avatar_Captain', 'Render_Screen_Video']) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), material);
+      mesh.name = name;
+      root.add(mesh);
+    }
+    expect(mergeStaticMeshes(root)).toBe(2);
+    expect(root.getObjectByName('Door_Entree')).toBeTruthy();
+    expect(root.getObjectByName('Avatar_Captain')).toBeTruthy();
+    expect(root.getObjectByName('Render_Screen_Video')).toBeTruthy();
+    expect(root.getObjectByName('Wall_A')).toBeUndefined();
   });
 });

@@ -12,7 +12,7 @@ import { ShipDeck } from './ShipDeck';
 import { GamepadInput } from './GamepadInput';
 import { WalkControls } from './WalkControls';
 import { COMMAND_DECK_ROTATION_Y, commandDeckPosition } from '@/command/placement';
-import { SurfaceRegistry, mergeStaticMeshes, simplifyDeckMaterials, stripHugeLights } from '@/command/surfaces';
+import { DISPLAY_SURFACES, SurfaceRegistry, mergeStaticMeshes, simplifyDeckMaterials, stripDeckLights } from '@/command/surfaces';
 import { demoGareBoard, demoGareSnapshot, paintGareBoard, type GareTextureBoard } from '@/command/gareTexture';
 import type { FleetSnapshot } from '../../stream/schema';
 
@@ -48,7 +48,8 @@ export class SceneManager {
   private gareCanvas: HTMLCanvasElement | null = null;
   private gareTexture: THREE.CanvasTexture | null = null;
   private gareDemo = false;
-  private gareTimer = 0;
+  private gareSignature = '';
+  private commandRoot: THREE.Object3D | null = null;
   private view: SceneView = 'ship';
   private lastAgents: BotAgent[] = [];
   private lastCrew: CrewMember[] = [];
@@ -96,7 +97,8 @@ export class SceneManager {
     );
     this.camera.position.set(9.5, 7.2, 13.5);
 
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    const coarse = Math.min(window.innerWidth, window.innerHeight) < 500;
+    this.renderer = new THREE.WebGLRenderer({ antialias: !coarse, preserveDrawingBuffer: true });
     this.renderer.setSize(container.clientWidth, container.clientHeight);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
@@ -146,7 +148,7 @@ export class SceneManager {
     this.walk.setColliders(this.ship.walkColliders());
 
     const mobile = Math.min(window.innerWidth, window.innerHeight) < 500;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, mobile ? 1.25 : 1.75));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, mobile ? 1.5 : 1.75));
     if (mobile) {
       this.renderer.shadowMap.enabled = false;
     }
@@ -396,6 +398,7 @@ export class SceneManager {
     });
     this.advanceSpawns();
     if (this.view === 'ship') this.ship.animate(time);
+    this.updateDeckCulling();
     this.frameListeners.forEach((listener) => listener(time, dt));
 
     this.renderer.render(this.scene, this.camera);
@@ -675,28 +678,48 @@ export class SceneManager {
       const [x, y, z] = commandDeckPosition();
       root.position.set(x, y, z);
       root.rotation.set(0, COMMAND_DECK_ROTATION_Y, 0);
-      stripHugeLights(root);
+      stripDeckLights(root);
       simplifyDeckMaterials(root);
       root.traverse((child) => {
         if (child instanceof THREE.Mesh) {
           child.castShadow = false;
-          child.receiveShadow = true;
+          child.receiveShadow = false;
         }
       });
       const deckLayer = 1;
       this.camera.layers.enable(deckLayer);
-      const hemi = new THREE.HemisphereLight(0xf4efe4, 0x3a3128, 0.16);
-      hemi.name = 'CommandDeckHemi';
-      hemi.layers.set(deckLayer);
-      root.add(hemi);
       const office = new THREE.PointLight(0xffe2b8, 1.4, 7, 2);
       office.position.set(-3.2, 2.2, 0);
       office.layers.set(deckLayer);
+      office.castShadow = false;
       const renderRoom = new THREE.PointLight(0xd6e6ff, 1.2, 7, 2);
       renderRoom.position.set(3.4, 2.2, 0);
       renderRoom.layers.set(deckLayer);
+      renderRoom.castShadow = false;
       root.add(office, renderRoom);
       this.surfaces.registerFrom(root);
+      if (Math.min(window.innerWidth, window.innerHeight) < 500) {
+        const surfaces = new Set(DISPLAY_SURFACES.map((surface) => surface.name));
+        const lambert = new Map<string, THREE.MeshLambertMaterial>();
+        root.traverse((child) => {
+          if (!(child instanceof THREE.Mesh) || Array.isArray(child.material) || surfaces.has(child.name)) return;
+          const source = child.material as THREE.MeshStandardMaterial;
+          const key = source.name || source.uuid;
+          let material = lambert.get(key);
+          if (!material) {
+            material = new THREE.MeshLambertMaterial({
+              name: source.name,
+              color: source.color,
+              map: source.map,
+              emissive: source.emissive,
+              emissiveMap: source.emissiveMap,
+              emissiveIntensity: source.emissiveIntensity,
+            });
+            lambert.set(key, material);
+          }
+          child.material = material;
+        });
+      }
       mergeStaticMeshes(root);
       root.traverse((child) => {
         child.layers.enable(deckLayer);
@@ -705,6 +728,7 @@ export class SceneManager {
       });
       root.updateMatrixWorld(true);
       this.ship.group.add(root);
+      this.commandRoot = root;
       this.startGareScreen();
       const deck = new URLSearchParams(window.location.search).get('deck');
       if (deck === 'screen') this.focusRenderRoom();
@@ -723,10 +747,26 @@ export class SceneManager {
     this.gareTexture.flipY = false;
     this.setSurfaceTexture('Render_Screen_Video', this.gareTexture);
     void this.refreshGareScreen();
-    window.clearInterval(this.gareTimer);
-    this.gareTimer = window.setInterval(() => {
-      void this.refreshGareScreen();
-    }, 4000);
+  }
+
+  refreshGareBoard(): void {
+    void this.refreshGareScreen();
+  }
+
+  private updateDeckCulling(): void {
+    const root = this.commandRoot;
+    if (!root) return;
+    const [, deckY, deckZ] = commandDeckPosition();
+    const camera = this.camera.position;
+    const inside = Math.abs(camera.x) < 7.4 && camera.z > 9.2 && camera.z < 19.8 && camera.y < deckY + 3.4;
+    const far = camera.distanceTo(new THREE.Vector3(0, deckY + 1.2, deckZ)) > 40;
+    root.traverse((child) => {
+      if (child.userData.deckInterior) child.visible = !far;
+    });
+    const showBoat = !inside;
+    this.ship.setBoatInteriorVisible(showBoat);
+    this.miiGroup.visible = showBoat;
+    this.crewGroup.visible = showBoat;
   }
 
   private async refreshGareScreen(): Promise<void> {
@@ -750,12 +790,15 @@ export class SceneManager {
         // Empty figures stay as a dash.
       }
     }
-    paintGareBoard(
-      this.gareCanvas,
-      snapshot ?? { version: 1, ts: new Date().toISOString(), bots: [], dispatches: [] },
+    const resolved = snapshot ?? { version: 1, ts: '', bots: [], dispatches: [] };
+    const signature = JSON.stringify({
+      demo,
       board,
-      demo
-    );
+      bots: resolved.bots.map((bot) => [bot.id, bot.label, bot.status, bot.pole, bot.task]),
+    });
+    if (signature === this.gareSignature) return;
+    this.gareSignature = signature;
+    paintGareBoard(this.gareCanvas, resolved, board, demo);
     this.gareTexture.needsUpdate = true;
   }
 
