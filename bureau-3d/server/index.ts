@@ -8,6 +8,7 @@ import { listAssets, resolveAssetFile } from '../api/assets-store.js';
 import { createStreamHub, writeSnapshotResponse } from './stream.ts';
 import { handleConsoleRequest } from '../api/console-handler.js';
 import { ensureConsoleTable, setConsolePool } from '../api/console-store.js';
+import { ensureGareTable, handleGareBoardRequest, setGarePool } from '../api/gare-store.js';
 
 const { Pool } = pg;
 
@@ -282,6 +283,8 @@ async function initDatabase(): Promise<void> {
 
       await ensureConsoleTable(pool);
       setConsolePool(pool);
+      await ensureGareTable(pool);
+      setGarePool(pool);
 
       console.log('Database connected and table ensured');
 
@@ -676,6 +679,27 @@ const server = http.createServer(async (req, res) => {
   }
 
   const url = new URL(req.url || '/', `http://localhost:${PORT}`);
+
+  if (url.pathname === '/api/gare/board') {
+    let body: unknown = {};
+    if (req.method === 'POST') {
+      try {
+        const raw = await collectBody(req, 16 * 1024);
+        body = JSON.parse(raw.toString('utf8') || '{}');
+      } catch {
+        jsonError(res, 400, corsHeaders, 'Invalid board');
+        return;
+      }
+    }
+    const result = await handleGareBoardRequest({
+      method: req.method || 'GET',
+      tokenOk: checkAuth(req),
+      body,
+    });
+    res.writeHead(result.status, { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify(result.body));
+    return;
+  }
 
   if (url.pathname.startsWith('/api/console/')) {
     const viewerOk = await canPatchAgent(req);
@@ -1079,6 +1103,14 @@ const server = http.createServer(async (req, res) => {
         return;
       }
     }
+
+    if (rawPath === '/gare' || rawPath === '/gare/') {
+      const garePath = resolveSafeDistPath('/gare.html');
+      if (garePath && fs.existsSync(garePath) && fs.statSync(garePath).isFile()) {
+        serveStaticFile(res, garePath);
+        return;
+      }
+    }
   }
 
   res.writeHead(404, { ...corsHeaders, 'Content-Type': 'application/json' });
@@ -1103,6 +1135,7 @@ async function main(): Promise<void> {
     console.log(`Health: GET /api/health`);
     console.log(`Model API: GET /api/model/current.glb, POST /api/model`);
     console.log(`Console: GET /api/console/stations, GET /api/console/thread, POST /api/console/send, POST /api/console/reply`);
+    console.log(`Gare: GET/POST /api/gare/board`);
     console.log(`Database: ${dbPool ? 'connected' : 'not configured'}`);
     console.log(`Auth: Bearer ${FLEET_SYNC_TOKEN ? '[configured]' : '[not set]'}`);
   });

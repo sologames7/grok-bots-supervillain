@@ -1,0 +1,180 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  min-height: 100%;
+  background: #05070c;
+  color: #f4f1e6;
+  font-family: "Share Tech Mono", ui-monospace, monospace;
+}
+
+#gare {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 12px calc(10px + env(safe-area-inset-bottom, 0px));
+  gap: 10px;
+}
+
+.gare-top {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.gare-figure {
+  background: #10141c;
+  border: 2px solid #2a3140;
+  padding: 8px 10px 10px;
+}
+
+.gare-figure span {
+  display: block;
+  color: #f5d76e;
+  font-family: Oswald, sans-serif;
+  font-size: clamp(14px, 3.6vw, 22px);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.gare-figure strong {
+  display: block;
+  margin-top: 4px;
+  font-size: clamp(32px, 9vw, 64px);
+  line-height: 1;
+  color: #fff8dc;
+}
+
+.gare-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: #c8c2b0;
+  font-size: clamp(13px, 3.4vw, 18px);
+}
+
+.gare-demo {
+  color: #05070c;
+  background: #f5d76e;
+  padding: 2px 8px;
+  font-weight: 700;
+}
+
+.gare-rows {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow: auto;
+}
+
+.gare-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) auto;
+  gap: 8px;
+  align-items: center;
+  background: #0c1018;
+  border-left: 8px solid #6b7280;
+  padding: 8px 10px;
+}
+
+.gare-row.pole {
+  background: #151b27;
+  margin-top: 4px;
+}
+
+.gare-row.bot { padding-left: 18px; }
+
+.gare-row.moving { border-left-color: #22c55e; }
+.gare-row.waiting { border-left-color: #f59e0b; }
+.gare-row.blocked { border-left-color: #ef4444; }
+
+.gare-name {
+  font-family: Oswald, sans-serif;
+  font-size: clamp(22px, 6.4vw, 40px);
+  line-height: 1.05;
+  text-transform: uppercase;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gare-row.bot .gare-name {
+  font-size: clamp(18px, 5.2vw, 32px);
+  text-transform: none;
+}
+
+.gare-state {
+  font-size: clamp(14px, 3.8vw, 22px);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.gare-row.moving .gare-state { color: #4ade80; }
+.gare-row.waiting .gare-state { color: #fbbf24; }
+.gare-row.blocked .gare-state { color: #f87171; }
+
+.gare-ticker {
+  flex: 0 0 auto;
+  background: #10141c;
+  border-top: 2px solid #2a3140;
+  padding: 8px 4px 4px;
+  min-height: 72px;
+}
+
+.gare-ticker h2 {
+  color: #f5d76e;
+  font-family: Oswald, sans-serif;
+  font-size: clamp(14px, 3.6vw, 20px);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.gare-ticker p {
+  margin-top: 4px;
+  font-size: clamp(16px, 4.4vw, 26px);
+  line-height: 1.25;
+}
+
+.gare-flash {
+  position: fixed;
+  inset: 0;
+  background: #fff4c2;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.gare-flash.on {
+  animation: gare-flash 0.7s ease-out;
+}
+
+@keyframes gare-flash {
+  0% { opacity: 0.92; }
+  100% { opacity: 0; }
+}
+
+.gare-unlock {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  background: rgba(5, 7, 12, 0.88);
+  color: #fff8dc;
+  font-family: Oswald, sans-serif;
+  font-size: clamp(28px, 8vw, 48px);
+  text-align: center;
+  padding: 24px;
+  border: 0;
+  width: 100%;
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .gare-figure strong { font-size: clamp(28px, 6vw, 44px); }
+  .gare-name { font-size: clamp(18px, 3.4vw, 28px); }
+  .gare-row.bot .gare-name { font-size: clamp(16px, 3vw, 24px); }
+  .gare-rows { gap: 4px; }
+  .gare-row { padding: 4px 8px; }
+}
