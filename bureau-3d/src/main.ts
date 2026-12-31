@@ -68,6 +68,15 @@ async function main(): Promise<void> {
     scene.applyPreset(preset.name);
   });
 
+  const openDeck = () => scene.focusCommandDeck();
+  uiContainer.querySelector('.deck-toggle')?.addEventListener('click', openDeck);
+  window.addEventListener('keydown', (event) => {
+    if (event.code !== 'KeyP' || event.metaKey || event.ctrlKey || event.altKey) return;
+    const target = event.target;
+    if (target instanceof HTMLElement && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+    openDeck();
+  });
+
   let visibilityPanel: { update: (nodes: SceneNode[]) => void };
 
   createFileDropZone(
@@ -136,6 +145,7 @@ async function main(): Promise<void> {
     demoButton.setAttribute('aria-pressed', enabled ? 'true' : 'false');
     uiContainer.classList.toggle('demo-mode', enabled);
     liveBinding.setDemoPresentation(enabled);
+    scene.setGareDemo(enabled);
     scene.setCinematic(enabled);
     liveToggle?.setEnabled(enabled);
     await liveBinding.setEnabled(enabled);
@@ -320,9 +330,19 @@ async function main(): Promise<void> {
     scene.setNodeVisibility(name, visible);
   });
 
-  fleet.subscribe(() => updateUI());
+  fleet.subscribe(() => {
+    updateUI();
+    scene.refreshGareBoard();
+  });
   await fleet.refresh();
   updateUI();
+  const deckQuery = new URLSearchParams(window.location.search).get('deck');
+  if (deckQuery === '1' || deckQuery === 'screen') {
+    window.setTimeout(() => {
+      if (deckQuery === 'screen') scene.focusRenderRoom();
+      else scene.focusCommandDeck();
+    }, 1200);
+  }
 }
 
 main().catch(console.error);

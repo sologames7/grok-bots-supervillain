@@ -12,7 +12,7 @@ export const RAFT_SLOTS: Array<{ x: number; z: number }> = [
   { x: 6.8, z: 0.4 },
   { x: -6.7, z: 5.6 },
   { x: 6.7, z: 5.6 },
-  { x: 0, z: 12.1 },
+  { x: 0, z: 8.7 },
 ];
 
 export interface RaftPost {
