@@ -20,6 +20,10 @@ export default defineConfig({
     outDir: 'dist',
     sourcemap: true,
     rollupOptions: {
+      input: {
+        main: resolve(__dirname, 'index.html'),
+        gare: resolve(__dirname, 'gare.html'),
+      },
       output: {
         manualChunks: {
           three: ['three'],

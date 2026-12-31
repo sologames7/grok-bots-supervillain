@@ -73,6 +73,18 @@ The browser never receives `FLEET_SYNC_TOKEN`. In the private published app, dra
 
 The mobile **Démo** button, or `/?demo=1`, turns the live fleet stream on and keeps it on. The choice is stored in `localStorage`. The stream reconnects with backoff, and the page asks for a screen wake lock when the browser supports it. A missing wake lock is ignored. If the live stream is empty or sends no delta, a looping demo animates the current fleet and shows a small **Démo** badge. One more tap leaves the mode.
 
+## Gare board
+
+`/gare` is a full-screen departure board for a TV, tablet, or phone. It reads `/api/fleet/snapshot` and `/api/fleet/stream?mode=delta`, with one row per pole and per bot. `/gare?demo=1` uses clearly fake example figures.
+
+Status colours:
+
+- green, moving: `active`, `working`
+- orange, waiting: `idle`, `offline`
+- red, blocked: `blocked`, `waiting_owner`, `awaiting_owner`, `owner`
+
+`GET /api/gare/board` returns the stored header figures, consignes, and `pending_decisions`. Empty figures display as `—`. `POST /api/gare/board` requires `Authorization: Bearer $FLEET_SYNC_TOKEN` and stores one JSON blob in `gare_board`. The page beeps and flashes only when `pending_decisions` rises. Sound unlocks after one tap.
+
 ## Console
 
 The vision-room Console lists the stations from the current fleet. `POST /api/console/send` accepts `{ botId, text }` only for a signed-in viewer of the private app, or for `Authorization: Bearer $FLEET_SYNC_TOKEN`. Text is limited to 4 000 characters, and the route allows 8 sends per minute per caller.
