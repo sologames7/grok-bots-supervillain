@@ -1,8 +1,46 @@
-import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { afterEach, describe, expect, it } from 'vitest';
 import { answerMatches, hashAnswer, normalizeAnswer } from '../src/carte/answer';
-import { catalogOrExample, exampleCatalog } from '../src/carte/catalog';
+import { catalogOrExample, exampleCatalog, parseCatalog } from '../src/carte/catalog';
 import { allLit, liesOnYinYang, yinYangLieux } from '../src/carte/yinyang';
-import { hashAnswer as hashOnServer, normalizeAnswer as normalizeOnServer, readCatalog } from '../api/carte-store.js';
+import {
+  allowAttempt,
+  hashAnswer as hashOnServer,
+  hashesEqual,
+  normalizeAnswer as normalizeOnServer,
+  publicCatalog,
+  readCatalog,
+  resetAttempts,
+  setCatalogForTests,
+  verifyAnswer,
+} from '../api/carte-store.js';
+
+const storeSource = readFileSync(new URL('../api/carte-store.js', import.meta.url), 'utf8');
+
+afterEach(() => {
+  setCatalogForTests(null);
+  resetAttempts();
+});
+
+function syntheticCatalog() {
+  return {
+    exemple: false,
+    final: {
+      titre: 'Fin de test',
+      enigme: 'Question finale de test',
+      reponse_hash: hashOnServer('omega test'),
+    },
+    merchants: [
+      {
+        id: 'm1',
+        nom: 'Marchand test',
+        enigme: 'Question de test',
+        reponse_hash: hashOnServer('alpha test'),
+        lieu: { x: 0, y: 3 },
+      },
+    ],
+  };
+}
 
 describe('carte answers', () => {
   it('normalizes case, accents, and spaces before hashing', async () => {
@@ -13,6 +51,8 @@ describe('carte answers', () => {
     expect(hash).toBe(hashOnServer('LE LIT'));
     expect(await answerMatches('  LE lit ', hash)).toBe(true);
     expect(await answerMatches('la tour', hash)).toBe(false);
+    expect(hashesEqual(hash, hashOnServer('le lit'))).toBe(true);
+    expect(hashesEqual(hash, hashOnServer('la tour'))).toBe(false);
   });
 });
 
@@ -46,19 +86,82 @@ describe('carte catalog fallback', () => {
         id: 'm1',
         nom: 'Marchand',
         enigme: 'Une énigme.',
-        reponse_hash: 'a'.repeat(64),
         lieu: { x: 0, y: 3 },
+        resolu: false,
       }],
       final: { titre: 'Quête finale' },
     });
     expect(live.exemple).toBe(false);
     expect(live.merchants).toHaveLength(1);
+    expect(live.merchants[0]?.reponse_hash).toBeUndefined();
   });
 
-  it('reads the labelled EXEMPLE catalog when Neon is not configured', async () => {
-    const catalog = await readCatalog();
-    expect(catalog.exemple).toBe(true);
-    expect(catalog.merchants.length).toBeGreaterThanOrEqual(6);
-    expect(catalog.merchants.every((merchant) => merchant.reponse_hash.length === 64)).toBe(true);
+  it('keeps the example hashes on the server fallback and strips them from the public catalog', async () => {
+    const previousFleet = process.env.FLEET_DB_URL;
+    const previousDb = process.env.DATABASE_URL;
+    process.env.FLEET_DB_URL = '';
+    process.env.DATABASE_URL = '';
+    try {
+      const catalog = await readCatalog();
+      expect(catalog.exemple).toBe(true);
+      expect(catalog.merchants.every((merchant) => merchant.reponse_hash.length === 64)).toBe(true);
+      const published = await publicCatalog('token');
+      const raw = JSON.stringify(published);
+      expect(raw).not.toContain('reponse_hash');
+      expect(raw).not.toContain('final_hash');
+      expect(published.merchants[0]).toEqual({
+        id: published.merchants[0]?.id,
+        nom: published.merchants[0]?.nom,
+        enigme: published.merchants[0]?.enigme,
+        lieu: published.merchants[0]?.lieu,
+        resolu: false,
+      });
+    } finally {
+      if (previousFleet == null) delete process.env.FLEET_DB_URL;
+      else process.env.FLEET_DB_URL = previousFleet;
+      if (previousDb == null) delete process.env.DATABASE_URL;
+      else process.env.DATABASE_URL = previousDb;
+    }
+  });
+
+  it('reads the grokbot schema instead of unqualified public tables', () => {
+    expect(storeSource).toContain('grokbot.carte_enigmes');
+    expect(storeSource).toContain('grokbot.carte_meta');
+    expect(storeSource).toContain('grokbot.carte_progress');
+    expect(storeSource).not.toMatch(/FROM carte_enigmes/);
+    expect(storeSource).not.toMatch(/FROM carte_meta/);
+    expect(storeSource).not.toMatch(/FROM carte_progress/);
+  });
+});
+
+describe('carte verifier', () => {
+  it('checks a synthetic answer on the server and hides the final riddle until every merchant is solved', async () => {
+    setCatalogForTests(syntheticCatalog());
+    const before = await publicCatalog('joueur');
+    expect(JSON.stringify(before)).not.toMatch(/reponse_hash|final_hash|omega test|alpha test/);
+    expect(before.final.enigme).toBeUndefined();
+    expect(await verifyAnswer('joueur', 'final', 'omega test')).toEqual({ ok: false });
+    expect(await verifyAnswer('joueur', 'm1', 'mauvaise')).toEqual({ ok: false });
+    expect(await verifyAnswer('joueur', 'm1', '  ALPHA test ')).toEqual({ ok: true });
+    const after = await publicCatalog('joueur');
+    expect(after.merchants[0]?.resolu).toBe(true);
+    expect(after.final.enigme).toBe('Question finale de test');
+    expect(JSON.stringify(after)).not.toContain(hashOnServer('omega test'));
+    expect(await verifyAnswer('joueur', 'final', 'omega test')).toEqual({ ok: true });
+    expect((await publicCatalog('joueur')).final.resolu).toBe(true);
+  });
+
+  it('allows ten checks a minute and refuses the next one', () => {
+    for (let i = 0; i < 10; i += 1) expect(allowAttempt('joueur')).toBe(true);
+    expect(allowAttempt('joueur')).toBe(false);
+  });
+
+  it('accepts a live catalog payload that has no hash', () => {
+    const parsed = parseCatalog({
+      merchants: [{ id: 'm1', nom: 'Marchand', enigme: 'Question', lieu: { x: 1, y: 2 }, resolu: true }],
+      final: { titre: 'Fin' },
+    }, false);
+    expect(parsed?.merchants[0]?.resolu).toBe(true);
+    expect(parsed?.merchants[0]?.reponse_hash).toBeUndefined();
   });
 });

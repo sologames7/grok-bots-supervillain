@@ -9,14 +9,15 @@ export interface CarteMerchant {
   id: string;
   nom: string;
   enigme: string;
-  reponse_hash: string;
+  reponse_hash?: string;
   lieu: CarteLieu;
   poste?: CarteLieu;
+  resolu?: boolean;
 }
 
 export interface CarteCatalog {
   merchants: CarteMerchant[];
-  final: { titre: string };
+  final: { titre: string; enigme?: string; resolu?: boolean };
   exemple: boolean;
 }
 
@@ -33,7 +34,7 @@ function lieu(value: unknown): CarteLieu | null {
 
 export function parseCatalog(payload: unknown, exempleMode: boolean): CarteCatalog | null {
   if (!payload || typeof payload !== 'object') return null;
-  const raw = payload as { merchants?: unknown; final?: { titre?: unknown }; exemple?: unknown };
+  const raw = payload as { merchants?: unknown; final?: { titre?: unknown; enigme?: unknown; resolu?: unknown }; exemple?: unknown };
   if (!Array.isArray(raw.merchants) || raw.merchants.length === 0) return null;
   const merchants: CarteMerchant[] = [];
   for (const entry of raw.merchants) {
@@ -44,12 +45,26 @@ export function parseCatalog(payload: unknown, exempleMode: boolean): CarteCatal
     const enigme = typeof row.enigme === 'string' ? row.enigme.trim() : '';
     const hash = typeof row.reponse_hash === 'string' ? row.reponse_hash.trim().toLowerCase() : '';
     const point = lieu(row.lieu);
-    if (!id || !nom || !enigme || !HASH.test(hash) || !point) return null;
+    if (!id || !nom || !enigme || !point) return null;
+    if (exempleMode && !HASH.test(hash)) return null;
     const poste = lieu(row.poste) ?? undefined;
-    merchants.push({ id, nom, enigme, reponse_hash: hash, lieu: point, poste });
+    merchants.push({
+      id,
+      nom,
+      enigme,
+      lieu: point,
+      poste,
+      resolu: row.resolu === true,
+      ...(exempleMode ? { reponse_hash: hash } : {}),
+    });
   }
   const titre = typeof raw.final?.titre === 'string' && raw.final.titre.trim() ? raw.final.titre.trim() : 'Quête finale';
-  return { merchants, final: { titre }, exemple: exempleMode || raw.exemple === true };
+  const finalEnigme = typeof raw.final?.enigme === 'string' ? raw.final.enigme.trim() : '';
+  return {
+    merchants,
+    final: { titre, ...(finalEnigme ? { enigme: finalEnigme } : {}), resolu: raw.final?.resolu === true },
+    exemple: exempleMode || raw.exemple === true,
+  };
 }
 
 export function exampleCatalog(): CarteCatalog {

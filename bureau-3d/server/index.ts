@@ -9,7 +9,7 @@ import { createStreamHub, writeSnapshotResponse } from './stream.ts';
 import { handleConsoleRequest } from '../api/console-handler.js';
 import { ensureConsoleTable, setConsolePool } from '../api/console-store.js';
 import { ensureGareTable, handleGareBoardRequest, setGarePool } from '../api/gare-store.js';
-import { readCatalog, readProgress, solveMerchant } from '../api/carte-store.js';
+import { allowAttempt, publicCatalog, readProgress, verifyAnswer } from '../api/carte-store.js';
 
 const { Pool } = pg;
 
@@ -686,7 +686,9 @@ const server = http.createServer(async (req, res) => {
       jsonError(res, 401, corsHeaders, 'Unauthorized');
       return;
     }
-    const catalog = await readCatalog();
+    const identity = await getIdentity(req);
+    const userId = identity.verified ? identity.sub : 'token';
+    const catalog = await publicCatalog(userId);
     res.writeHead(200, { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     res.end(JSON.stringify(catalog));
     return;
@@ -705,12 +707,12 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  if (url.pathname === '/api/carte/solve' && req.method === 'POST') {
+  if ((url.pathname === '/api/carte/verifier' || url.pathname === '/api/carte/solve') && req.method === 'POST') {
     if (!(await canPatchAgent(req))) {
       jsonError(res, 401, corsHeaders, 'Unauthorized');
       return;
     }
-    let body: { id?: string; answer?: string } = {};
+    let body: { id?: string; reponse?: string; answer?: string } = {};
     try {
       body = JSON.parse((await collectBody(req, 4 * 1024)).toString('utf8') || '{}');
     } catch {
@@ -719,9 +721,15 @@ const server = http.createServer(async (req, res) => {
     }
     const identity = await getIdentity(req);
     const userId = identity.verified ? identity.sub : 'token';
-    const result = await solveMerchant(userId, String(body.id || ''), String(body.answer || ''));
-    res.writeHead(result.ok ? 200 : 400, { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-    res.end(JSON.stringify(result));
+    if (!allowAttempt(userId)) {
+      res.writeHead(429, { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ ok: false }));
+      return;
+    }
+    const answer = url.pathname === '/api/carte/verifier' ? body.reponse : (body.reponse ?? body.answer);
+    const result = await verifyAnswer(userId, String(body.id || ''), String(answer || ''));
+    res.writeHead(200, { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify({ ok: result.ok === true }));
     return;
   }
 

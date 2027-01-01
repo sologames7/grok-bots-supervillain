@@ -211,17 +211,36 @@ function openMerchant(id: string): void {
 }
 
 async function submitAnswer(answer: string): Promise<void> {
-  const merchant = catalog.merchants.find((entry) => entry.id === openId);
-  if (!merchant) return;
   const hint = card.querySelector('.hint')!;
-  let ok = await answerMatches(answer, merchant.reponse_hash);
-  if (ok && !demo) {
-    const response = await fetch('/api/carte/solve', {
+  if (openId === 'final') {
+    const response = await fetch('/api/carte/verifier', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: merchant.id, answer }),
+      body: JSON.stringify({ id: 'final', reponse: answer }),
     });
-    ok = response.ok;
+    const body = response.ok ? await response.json() as { ok?: boolean } : { ok: false };
+    if (body.ok !== true) {
+      hint.textContent = 'Pas encore';
+      return;
+    }
+    catalog.final.resolu = true;
+    hint.textContent = 'La quête s’ouvre';
+    window.setTimeout(() => startReveal(), 700);
+    return;
+  }
+  const merchant = catalog.merchants.find((entry) => entry.id === openId);
+  if (!merchant) return;
+  let ok = false;
+  if (demo) {
+    ok = Boolean(merchant.reponse_hash) && await answerMatches(answer, merchant.reponse_hash!);
+  } else {
+    const response = await fetch('/api/carte/verifier', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: merchant.id, reponse: answer }),
+    });
+    const body = response.ok ? await response.json() as { ok?: boolean } : { ok: false };
+    ok = body.ok === true;
   }
   if (!ok) {
     hint.textContent = 'Pas encore';
@@ -239,7 +258,35 @@ async function submitAnswer(answer: string): Promise<void> {
       openId = null;
     }
   }, 700);
-  if (allLit(solved, catalog.merchants.map((entry) => entry.id))) startReveal();
+  if (allLit(solved, catalog.merchants.map((entry) => entry.id))) await unlockFinal();
+}
+
+async function refreshCatalog(): Promise<void> {
+  if (demo) return;
+  const response = await fetch('/api/carte/enigmes', { cache: 'no-store' });
+  if (!response.ok) return;
+  const parsed = parseCatalog(await response.json(), false);
+  if (parsed) catalog = parsed;
+}
+
+async function unlockFinal(): Promise<void> {
+  await refreshCatalog();
+  if (catalog.final.enigme && !catalog.final.resolu) {
+    openFinal();
+    return;
+  }
+  startReveal();
+}
+
+function openFinal(): void {
+  openId = 'final';
+  card.hidden = false;
+  card.querySelector('h2')!.textContent = catalog.final.titre;
+  card.querySelector('p')!.textContent = catalog.final.enigme || '';
+  card.querySelector('.hint')!.textContent = '';
+  const input = card.querySelector('input') as HTMLInputElement;
+  input.value = '';
+  input.focus();
 }
 
 function startReveal(): void {
@@ -267,7 +314,7 @@ skip.addEventListener('click', () => {
   }
   if (demo) localStorage.setItem(DEMO_KEY, JSON.stringify([...solved]));
   paintProgress();
-  startReveal();
+  void unlockFinal();
 });
 
 const raycaster = new THREE.Raycaster();
@@ -352,7 +399,8 @@ async function boot(): Promise<void> {
     try {
       const response = await fetch('/api/carte/enigmes', { cache: 'no-store' });
       if (response.ok) {
-        const parsed = parseCatalog(await response.json(), false);
+        const payload = await response.json() as { exemple?: boolean };
+        const parsed = payload.exemple ? exampleCatalog() : parseCatalog(payload, false);
         if (parsed) catalog = parsed;
       }
     } catch {
@@ -376,9 +424,12 @@ async function boot(): Promise<void> {
     }
   }
   catalog.merchants.forEach((merchant, index) => placeMerchant(merchant, index));
+  for (const merchant of catalog.merchants) {
+    if (merchant.resolu) solved.add(merchant.id);
+  }
   for (const id of solved) lightPoint(id);
   paintProgress();
-  if (allLit(solved, catalog.merchants.map((merchant) => merchant.id))) startReveal();
+  if (allLit(solved, catalog.merchants.map((merchant) => merchant.id))) await unlockFinal();
 }
 
 const clock = new THREE.Clock();
