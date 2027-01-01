@@ -429,6 +429,15 @@ async function canPatchAgent(req: http.IncomingMessage): Promise<boolean> {
   return identity.verified;
 }
 
+/** Owner door move. The simulated local viewer counts only outside production. */
+async function lot1OwnerAllowed(req: http.IncomingMessage): Promise<boolean> {
+  if (checkAuth(req)) return true;
+  const identity = await getIdentity(req);
+  if (!identity.verified) return false;
+  if (identity.simulated && process.env.NODE_ENV === 'production') return false;
+  return true;
+}
+
 function jsonError(
   res: http.ServerResponse,
   status: number,
@@ -761,6 +770,13 @@ const server = http.createServer(async (req, res) => {
 
   if (assetFileMatch && req.method !== 'GET' && req.method !== 'OPTIONS') {
     jsonError(res, 405, corsHeaders, 'Method not allowed');
+    return;
+  }
+
+  if (url.pathname === '/api/owner' && req.method === 'GET') {
+    const owner = await lot1OwnerAllowed(req);
+    res.writeHead(200, { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify({ owner }));
     return;
   }
 

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { COUNCIL_SURFACE, orientScreenTexture } from './lot1';
 
 export interface DisplaySurface {
   name: string;
@@ -28,9 +29,9 @@ export const DISPLAY_SURFACES: DisplaySurface[] = [
 export class SurfaceRegistry {
   private materials = new Map<string, THREE.MeshStandardMaterial>();
 
-  registerFrom(root: THREE.Object3D): void {
-    this.materials.clear();
-    for (const surface of DISPLAY_SURFACES) {
+  registerFrom(root: THREE.Object3D, options: { clear?: boolean } = {}): void {
+    if (options.clear !== false) this.materials.clear();
+    for (const surface of [...DISPLAY_SURFACES, COUNCIL_SURFACE]) {
       const node = root.getObjectByName(surface.name);
       if (!(node instanceof THREE.Mesh)) continue;
       const source = Array.isArray(node.material) ? node.material[0] : node.material;
@@ -54,8 +55,7 @@ export class SurfaceRegistry {
   setSurfaceTexture(name: string, texture: THREE.Texture): boolean {
     const material = this.materials.get(name);
     if (!material) return false;
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.needsUpdate = true;
+    orientScreenTexture(texture);
     material.map = texture;
     material.emissive = new THREE.Color(0xffffff);
     material.emissiveMap = texture;
@@ -65,7 +65,8 @@ export class SurfaceRegistry {
   }
 }
 
-const KEEP_SEPARATE = /^(Door_|Avatar_)/;
+const KEEP_SEPARATE = /^(Door_|Avatar_|Render_Screen_Council_01)/;
+const REGISTERED_SURFACES = [...DISPLAY_SURFACES, COUNCIL_SURFACE];
 const DECK_SHELL = /^(Wall_|Floor_|Cutaway_|Door_)/;
 
 function deckShell(object: THREE.Object3D): boolean {
@@ -89,7 +90,7 @@ export function stripDeckLights(root: THREE.Object3D): number {
 function keptSeparate(object: THREE.Object3D): boolean {
   let current: THREE.Object3D | null = object;
   while (current) {
-    if (KEEP_SEPARATE.test(current.name) || DISPLAY_SURFACES.some((surface) => surface.name === current?.name)) return true;
+    if (KEEP_SEPARATE.test(current.name) || REGISTERED_SURFACES.some((surface) => surface.name === current?.name)) return true;
     current = current.parent;
   }
   return false;
@@ -97,7 +98,7 @@ function keptSeparate(object: THREE.Object3D): boolean {
 
 /** Bake static meshes that share a material into one draw call. Display planes, doors, and avatars stay separate. */
 export function mergeStaticMeshes(root: THREE.Object3D): number {
-  const keep = new Set(DISPLAY_SURFACES.map((surface) => surface.name));
+  const keep = new Set(REGISTERED_SURFACES.map((surface) => surface.name));
   const buckets = new Map<string, Array<{ mesh: THREE.Mesh; geometry: THREE.BufferGeometry }>>();
   root.updateMatrixWorld(true);
   const inverseRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
