@@ -910,6 +910,9 @@ export class SceneManager {
     this.controls.enabled = false;
     this.cameraMode = 'orbit';
     this.ship.setWalkLabels(false);
+    const portrait = this.container.clientHeight > this.container.clientWidth;
+    this.camera.fov = portrait ? 78 : 58;
+    this.camera.updateProjectionMatrix();
   }
 
   private async loadLot1(deckLayer: number): Promise<void> {
@@ -1031,46 +1034,46 @@ export class SceneManager {
   }
 
   private advanceLot1Demo(dt: number): void {
+    this.miiGroup.visible = false;
+    this.crewGroup.visible = false;
+    const stream = this.scene.getObjectByName('FleetStreamRoot');
+    if (stream) stream.visible = false;
+    const cards = this.ship.group.getObjectByName('BureauCards');
+    if (cards) cards.visible = false;
     this.lot1DemoTime += dt;
     const t = this.lot1DemoTime;
     const door = this.doorWorld() ?? { x: -4.6, z: 20.35 };
     if (!this.lot1DemoCrossed) {
-      const hold = 2.2;
-      const travel = 2.4;
+      const hold = 2.4;
+      const travel = 2.2;
       const u = t <= hold ? 0 : Math.min(1, (t - hold) / travel);
-      const z = door.z + 0.48 - u * 1.15;
-      this.camera.position.set(door.x + 1.85, 1.78, z);
-      this.camera.lookAt(door.x, 1.45, door.z);
-      if (this.lot1Door) {
-        setDoorMoveMode(this.lot1Door, true);
-        const veil = this.lot1Door.getObjectByName('Door_Invisible_Veil');
-        if (veil instanceof THREE.Mesh && !Array.isArray(veil.material) && 'opacity' in veil.material) {
-          veil.material.transparent = true;
-          veil.material.opacity = 0.34;
-          veil.material.depthWrite = false;
-        }
-      }
-      if (z < door.z - 0.15) {
+      const z = door.z + 2.7 - u * 3.05;
+      this.camera.position.set(door.x, 1.95, z);
+      this.camera.lookAt(door.x, 1.75, door.z);
+      if (this.lot1Door) setDoorMoveMode(this.lot1Door, false);
+      if (z < door.z + 0.55) {
         this.lot1DemoCrossed = true;
         this.lot1DemoTime = 0;
-        if (this.lot1Door) setDoorMoveMode(this.lot1Door, false);
         this.teleportToArrival();
       }
       return;
     }
     const arrival = this.lot1Arrival ? arrivalWorldPosition(this.lot1Arrival) : new THREE.Vector3(3.4, 0.54, 11.3);
-    if (t < 2.6) {
-      this.camera.position.set(arrival.x - 0.4, arrival.y + 1.7, arrival.z - 2.2);
-      this.camera.lookAt(arrival.x - 0.6, arrival.y + 1.25, arrival.z + 2.4);
+    if (t < 2.2) {
+      this.camera.position.set(arrival.x - 0.2, arrival.y + 1.7, arrival.z - 1.6);
+      this.camera.lookAt(0.4, arrival.y + 1.2, 8);
       return;
     }
-    const u = Math.min(1, (t - 2.6) / 2.8);
+    const screen = this.ship.group.getObjectByName('Render_Screen_Council_01');
+    const target = new THREE.Vector3(4.24, 2.16, 8);
+    if (screen) screen.getWorldPosition(target);
+    const u = Math.min(1, (t - 2.2) / 2.4);
     this.camera.position.set(
-      THREE.MathUtils.lerp(arrival.x, 0.2, u),
-      THREE.MathUtils.lerp(arrival.y + 1.7, 2.45, u),
-      THREE.MathUtils.lerp(arrival.z - 2.2, 12.0, u)
+      THREE.MathUtils.lerp(arrival.x - 0.2, target.x - 3.35, u),
+      THREE.MathUtils.lerp(arrival.y + 1.7, target.y - 0.02, u),
+      THREE.MathUtils.lerp(arrival.z - 1.6, target.z + 1.35, u)
     );
-    this.camera.lookAt(0, 1.15, 8);
+    this.camera.lookAt(target.x - 1.15, target.y - 0.72, target.z);
   }
 
   private startGareScreen(): void {
@@ -1098,8 +1101,10 @@ export class SceneManager {
     });
     const showBoat = !inside;
     this.ship.setBoatInteriorVisible(showBoat);
-    this.miiGroup.visible = showBoat;
-    this.crewGroup.visible = showBoat && this.cameraMode !== 'walk';
+    this.miiGroup.visible = showBoat && !this.lot1Demo;
+    this.crewGroup.visible = showBoat && this.cameraMode !== 'walk' && !this.lot1Demo;
+    const cards = this.ship.group.getObjectByName('BureauCards');
+    if (cards && this.lot1Demo) cards.visible = false;
   }
 
   private async refreshGareScreen(): Promise<void> {
@@ -1257,7 +1262,7 @@ export class SceneManager {
 
   private syncWalkFov(): void {
     const portrait = this.container.clientHeight > this.container.clientWidth;
-    const next = this.cameraMode === 'walk' ? (portrait ? 72 : 62) : 50;
+    const next = this.lot1Demo ? (portrait ? 78 : 58) : this.cameraMode === 'walk' ? (portrait ? 72 : 62) : 50;
     if (this.camera.fov === next) return;
     this.camera.fov = next;
     this.camera.updateProjectionMatrix();

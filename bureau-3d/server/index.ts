@@ -775,10 +775,6 @@ const server = http.createServer(async (req, res) => {
 
   if (url.pathname === '/api/owner' && req.method === 'GET') {
     const owner = await lot1OwnerAllowed(req);
-    if (!owner && process.env.NODE_ENV === 'production') {
-      jsonError(res, 401, corsHeaders, 'Unauthorized');
-      return;
-    }
     res.writeHead(200, { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     res.end(JSON.stringify({ owner }));
     return;

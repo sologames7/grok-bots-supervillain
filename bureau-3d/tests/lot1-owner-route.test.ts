@@ -27,14 +27,15 @@ describe('lot1 owner route', () => {
     });
   });
 
-  it('returns 401 in production when the request has no identifier', async () => {
+  it('returns owner false in production when the request has no identifier', async () => {
     const previousApp = process.env.CURSOR_APP_ID;
     const previousVercel = process.env.VERCEL;
     delete process.env.CURSOR_APP_ID;
     delete process.env.VERCEL;
     try {
       const response = await fetch(`${baseUrl()}/api/owner`);
-      expect(response.status).toBe(401);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ owner: false });
     } finally {
       if (previousApp == null) delete process.env.CURSOR_APP_ID;
       else process.env.CURSOR_APP_ID = previousApp;
