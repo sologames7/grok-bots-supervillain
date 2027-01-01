@@ -10,6 +10,13 @@
     { "source": "/secours/", "destination": "/secours.html" },
     { "source": "/carte", "destination": "/carte.html" },
     { "source": "/carte/", "destination": "/carte.html" },
+    { "source": "/fourmiliere", "destination": "/fourmiliere.html" },
+    { "source": "/fourmiliere/", "destination": "/fourmiliere.html" },
+    { "source": "/fourmiliere/public", "destination": "/api/fourmiliere/public-page" },
+    { "source": "/fourmiliere/public/", "destination": "/api/fourmiliere/public-page" },
+    { "source": "/fourmiliere-public.html", "destination": "/api/fourmiliere/public-missing" },
+    { "source": "/gated/fourmiliere-public.html", "destination": "/api/fourmiliere/public-missing" },
+    { "source": "/assets/:file(fourmilierePublic-.*)", "destination": "/api/fourmiliere/public-asset?file=:file" },
     { "source": "/ecrans", "destination": "/index.html" },
     { "source": "/ecrans/", "destination": "/index.html" }
   ],
