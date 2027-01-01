@@ -1325,8 +1325,19 @@ html, body {
 #ui.demo-mode .left-panel,
 #ui.demo-mode .pole-legend,
 #ui.demo-mode .freefly-hint,
-#ui.demo-mode .fleet-stream-toggle {
+#ui.demo-mode .fleet-stream-toggle,
+#ui.walk-mode .right-panel,
+#ui.walk-mode .left-panel,
+#ui.walk-mode .pole-legend,
+#ui.walk-mode .top-bar-stats,
+#ui.walk-mode .fleet-stream-hud,
+#ui.walk-mode .fleet-stream-toggle,
+#ui.walk-mode .demo-fab {
   display: none;
+}
+
+#ui.walk-mode .top-bar {
+  padding-bottom: 6px;
 }
 
 #ui.demo-mode .fleet-stream-hud {

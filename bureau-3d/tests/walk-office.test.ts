@@ -109,16 +109,19 @@ describe('room config', () => {
       expect(insideAny(room.spawn.x, room.spawn.z, walkableFloors())).toBe(true);
     }
     const route = [
-      [3.4, 13.3],
-      [3.9, 11.6],
-      [3.7, 10.1],
-      [2.2, 8.4],
+      [3.15, 13.4],
+      [3.2, 11.6],
+      [3.1, 10.2],
+      [1.8, 8.2],
+      [1.8, 5.2],
+      [1.8, -2.2],
       [0, -6.4],
       [0, -9.6],
       [0, -12.2],
-      [3.2, -18.6],
-      [4.8, -18.6],
-      [6.6, -18.6],
+      [0, -16.0],
+      [5.2, -18.4],
+      [7.1, -18.4],
+      [9.4, -18.4],
     ] as const;
     const walls = officeColliders();
     for (const [x, z] of route) {

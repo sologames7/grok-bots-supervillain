@@ -49,85 +49,56 @@ function room(
   };
 }
 
+function poleDesks(side: -1 | 1, z: number): Array<{ x: number; z: number }> {
+  const near = side * 10.1;
+  const far = side * 12.3;
+  return [
+    { x: near, z: z - 0.7 },
+    { x: near, z },
+    { x: near, z: z + 0.7 },
+    { x: far, z: z - 0.7 },
+    { x: far, z },
+    { x: far, z: z + 0.7 },
+  ];
+}
+
 /** Placeholder rooms. Swap `glb` later; the transform stays the anchor. */
 export const ROOMS: RoomConfig[] = [
   {
-    ...room('command', 'Pont de commandement', 0, 15.4, 6.4, 3.3, Math.PI, []),
-    spawn: { x: 3.4, z: 13.3, yaw: Math.PI },
+    ...room('command', 'Pont de commandement', 0, 15.4, 6.4, 3.3, 0, []),
+    spawn: { x: 3.15, z: 13.4, yaw: Math.PI },
   },
   {
     ...room('main', 'Pont principal', 0, 1.0, 4.3, 10.6, 0, []),
-    spawn: { x: 0, z: -6.4, yaw: 0 },
+    spawn: { x: 1.8, z: 5.2, yaw: 0 },
   },
   {
-    ...room('hold', 'La cale', 0, -15.6, 4.2, 4.6, 0, []),
+    ...room('hold', 'La cale', 0, -16.0, 4.4, 5.2, 0, []),
     spawn: { x: 0, z: -11.6, yaw: 0 },
   },
   {
-    ...room('machines', 'Machines', -8.1, -18.6, 2.5, 1.7, Math.PI / 2, [
-      { x: -7.3, z: -19.5 },
-      { x: -7.3, z: -18.6 },
-      { x: -7.3, z: -17.7 },
-      { x: -9.2, z: -19.5 },
-      { x: -9.2, z: -18.6 },
-      { x: -9.2, z: -17.7 },
-    ]),
-    spawn: { x: -4.9, z: -18.6, yaw: Math.PI / 2 },
+    ...room('machines', 'Machines', -10.2, -18.4, 3.8, 1.15, Math.PI / 2, poleDesks(-1, -18.4)),
+    spawn: { x: -7.1, z: -18.4, yaw: Math.PI / 2 },
   },
   {
-    ...room('creation', 'Création', -8.1, -15.2, 2.5, 1.7, Math.PI / 2, [
-      { x: -7.3, z: -16.1 },
-      { x: -7.3, z: -15.2 },
-      { x: -7.3, z: -14.3 },
-      { x: -9.2, z: -16.1 },
-      { x: -9.2, z: -15.2 },
-      { x: -9.2, z: -14.3 },
-    ]),
-    spawn: { x: -4.9, z: -15.2, yaw: Math.PI / 2 },
+    ...room('creation', 'Création', -10.2, -16.0, 3.8, 1.15, Math.PI / 2, poleDesks(-1, -16.0)),
+    spawn: { x: -7.1, z: -16.0, yaw: Math.PI / 2 },
   },
   {
-    ...room('admin', 'Administration', -8.1, -11.8, 2.5, 1.7, Math.PI / 2, [
-      { x: -7.3, z: -12.7 },
-      { x: -7.3, z: -11.8 },
-      { x: -7.3, z: -10.9 },
-      { x: -9.2, z: -12.7 },
-      { x: -9.2, z: -11.8 },
-      { x: -9.2, z: -10.9 },
-    ]),
-    spawn: { x: -4.9, z: -11.8, yaw: Math.PI / 2 },
+    ...room('admin', 'Administration', -10.2, -13.6, 3.8, 1.15, Math.PI / 2, poleDesks(-1, -13.6)),
+    spawn: { x: -7.1, z: -13.6, yaw: Math.PI / 2 },
   },
   {
-    ...room('vision', 'Vision / CEO', 8.1, -18.6, 2.5, 1.7, -Math.PI / 2, [
-      { x: 7.3, z: -19.5 },
-      { x: 7.3, z: -18.6 },
-      { x: 7.3, z: -17.7 },
-      { x: 9.2, z: -19.5 },
-      { x: 9.2, z: -18.6 },
-      { x: 9.2, z: -17.7 },
-    ]),
-    spawn: { x: 4.9, z: -18.6, yaw: -Math.PI / 2 },
+    ...room('vision', 'Vision / CEO', 10.2, -18.4, 3.8, 1.15, -Math.PI / 2, poleDesks(1, -18.4)),
+    spawn: { x: 7.1, z: -18.4, yaw: -Math.PI / 2 },
   },
   {
-    ...room('sante', 'Santé', 8.1, -15.2, 2.5, 1.7, -Math.PI / 2, [
-      { x: 7.3, z: -16.1 },
-      { x: 7.3, z: -15.2 },
-      { x: 7.3, z: -14.3 },
-      { x: 9.2, z: -16.1 },
-      { x: 9.2, z: -15.2 },
-      { x: 9.2, z: -14.3 },
-    ]),
-    spawn: { x: 4.9, z: -15.2, yaw: -Math.PI / 2 },
+    ...room('sante', 'Santé', 10.2, -16.0, 3.8, 1.15, -Math.PI / 2, poleDesks(1, -16.0)),
+    spawn: { x: 7.1, z: -16.0, yaw: -Math.PI / 2 },
   },
   {
-    ...room('generic', 'Salle commune', 8.1, -11.8, 2.5, 1.7, -Math.PI / 2, [
-      { x: 7.3, z: -12.7 },
-      { x: 7.3, z: -11.8 },
-      { x: 7.3, z: -10.9 },
-      { x: 9.2, z: -12.7 },
-      { x: 9.2, z: -11.8 },
-      { x: 9.2, z: -10.9 },
-    ]),
-    spawn: { x: 4.9, z: -11.8, yaw: -Math.PI / 2 },
+    ...room('generic', 'Salle commune', 10.2, -13.6, 3.8, 1.15, -Math.PI / 2, poleDesks(1, -13.6)),
+    spawn: { x: 7.1, z: -13.6, yaw: -Math.PI / 2 },
   },
 ];
 
@@ -179,14 +150,14 @@ export function roomForPole(pole: string | null | undefined): RoomId {
 
 export function walkCorridors(): Aabb[] {
   return [
-    { minX: -1.3, maxX: 1.3, minZ: -11.3, maxZ: -8.8 },
-    { minX: 2.4, maxX: 5.2, minZ: 9.4, maxZ: 13.2 },
-    { minX: -5.6, maxX: -4.0, minZ: -19.4, maxZ: -17.8 },
-    { minX: -5.6, maxX: -4.0, minZ: -16.0, maxZ: -14.4 },
-    { minX: -5.6, maxX: -4.0, minZ: -12.6, maxZ: -11.0 },
-    { minX: 4.0, maxX: 5.6, minZ: -19.4, maxZ: -17.8 },
-    { minX: 4.0, maxX: 5.6, minZ: -16.0, maxZ: -14.4 },
-    { minX: 4.0, maxX: 5.6, minZ: -12.6, maxZ: -11.0 },
+    { minX: -1.7, maxX: 1.7, minZ: -11.4, maxZ: -9.2 },
+    { minX: 2.5, maxX: 5.1, minZ: 9.6, maxZ: 13.5 },
+    { minX: -6.6, maxX: -4.2, minZ: -19.15, maxZ: -17.65 },
+    { minX: -6.6, maxX: -4.2, minZ: -16.75, maxZ: -15.25 },
+    { minX: -6.6, maxX: -4.2, minZ: -14.35, maxZ: -12.85 },
+    { minX: 4.2, maxX: 6.6, minZ: -19.15, maxZ: -17.65 },
+    { minX: 4.2, maxX: 6.6, minZ: -16.75, maxZ: -15.25 },
+    { minX: 4.2, maxX: 6.6, minZ: -14.35, maxZ: -12.85 },
   ];
 }
 
@@ -198,38 +169,49 @@ export function insideAny(x: number, z: number, floors: Aabb[], pad = 0): boolea
   return floors.some((floor) => x >= floor.minX - pad && x <= floor.maxX + pad && z >= floor.minZ - pad && z <= floor.maxZ + pad);
 }
 
+function wall(minX: number, maxX: number, minZ: number, maxZ: number): Aabb {
+  return { minX, maxX, minZ, maxZ };
+}
+
 /** Outer walls. Door gaps are left open so the route stays walkable. */
 export function officeColliders(): Aabb[] {
-  return [
-    { minX: -6.7, maxX: 2.7, minZ: 11.7, maxZ: 12.05 },
-    { minX: 5.1, maxX: 6.7, minZ: 11.7, maxZ: 12.05 },
-    { minX: -6.7, maxX: 6.7, minZ: 18.7, maxZ: 19.05 },
-    { minX: -6.85, maxX: -6.5, minZ: 11.8, maxZ: 19.0 },
-    { minX: 6.5, maxX: 6.85, minZ: 11.8, maxZ: 19.0 },
-    { minX: -4.4, maxX: -1.35, minZ: -20.4, maxZ: -20.05 },
-    { minX: 1.35, maxX: 4.4, minZ: -20.4, maxZ: -20.05 },
-    { minX: -4.4, maxX: -1.35, minZ: -11.15, maxZ: -10.85 },
-    { minX: 1.35, maxX: 4.4, minZ: -11.15, maxZ: -10.85 },
-    { minX: -4.45, maxX: -4.15, minZ: -20.3, maxZ: -19.5 },
-    { minX: -4.45, maxX: -4.15, minZ: -17.7, maxZ: -16.1 },
-    { minX: -4.45, maxX: -4.15, minZ: -14.3, maxZ: -12.7 },
-    { minX: -4.45, maxX: -4.15, minZ: -10.9, maxZ: -10.9 },
-    { minX: 4.15, maxX: 4.45, minZ: -20.3, maxZ: -19.5 },
-    { minX: 4.15, maxX: 4.45, minZ: -17.7, maxZ: -16.1 },
-    { minX: 4.15, maxX: 4.45, minZ: -14.3, maxZ: -12.7 },
-    { minX: -10.7, maxX: -5.5, minZ: -20.45, maxZ: -20.15 },
-    { minX: -10.7, maxX: -5.5, minZ: -10.15, maxZ: -9.85 },
-    { minX: -10.75, maxX: -10.45, minZ: -20.4, maxZ: -10.0 },
-    { minX: -5.7, maxX: -5.4, minZ: -20.3, maxZ: -19.5 },
-    { minX: -5.7, maxX: -5.4, minZ: -17.7, maxZ: -16.1 },
-    { minX: -5.7, maxX: -5.4, minZ: -14.3, maxZ: -12.7 },
-    { minX: -5.7, maxX: -5.4, minZ: -10.9, maxZ: -10.1 },
-    { minX: 5.5, maxX: 10.7, minZ: -20.45, maxZ: -20.15 },
-    { minX: 5.5, maxX: 10.7, minZ: -10.15, maxZ: -9.85 },
-    { minX: 10.45, maxX: 10.75, minZ: -20.4, maxZ: -10.0 },
-    { minX: 5.4, maxX: 5.7, minZ: -20.3, maxZ: -19.5 },
-    { minX: 5.4, maxX: 5.7, minZ: -17.7, maxZ: -16.1 },
-    { minX: 5.4, maxX: 5.7, minZ: -14.3, maxZ: -12.7 },
-    { minX: 5.4, maxX: 5.7, minZ: -10.9, maxZ: -10.1 },
+  const hold = roomById('hold')!;
+  const poles = ROOMS.filter((entry) => entry.id !== 'command' && entry.id !== 'main' && entry.id !== 'hold');
+  const boxes: Aabb[] = [
+    wall(-6.7, 2.7, 11.7, 12.05),
+    wall(5.1, 6.7, 11.7, 12.05),
+    wall(-6.7, 6.7, 18.7, 19.05),
+    wall(-6.85, -6.5, 11.8, 19.0),
+    wall(6.5, 6.85, 11.8, 19.0),
+    wall(hold.floor.minX, -1.7, hold.floor.maxZ - 0.16, hold.floor.maxZ + 0.16),
+    wall(1.7, hold.floor.maxX, hold.floor.maxZ - 0.16, hold.floor.maxZ + 0.16),
+    wall(hold.floor.minX, hold.floor.maxX, hold.floor.minZ - 0.16, hold.floor.minZ + 0.16),
   ];
+
+  for (const side of [-1, 1] as const) {
+    const wallX = side < 0 ? hold.floor.minX : hold.floor.maxX;
+    const gaps = poles
+      .filter((entry) => Math.sign(entry.transform.x) === side)
+      .map((entry) => entry.transform.z)
+      .sort((a, b) => a - b);
+    let cursor = hold.floor.minZ;
+    for (const gap of gaps) {
+      boxes.push(wall(wallX - 0.16, wallX + 0.16, cursor, gap - 0.75));
+      cursor = gap + 0.75;
+    }
+    boxes.push(wall(wallX - 0.16, wallX + 0.16, cursor, hold.floor.maxZ));
+  }
+
+  for (const entry of poles) {
+    const left = entry.transform.x < 0;
+    const outer = left ? entry.floor.minX : entry.floor.maxX;
+    const inner = left ? entry.floor.maxX : entry.floor.minX;
+    boxes.push(wall(entry.floor.minX, entry.floor.maxX, entry.floor.minZ - 0.16, entry.floor.minZ + 0.16));
+    boxes.push(wall(entry.floor.minX, entry.floor.maxX, entry.floor.maxZ - 0.16, entry.floor.maxZ + 0.16));
+    boxes.push(wall(outer - 0.16, outer + 0.16, entry.floor.minZ, entry.floor.maxZ));
+    boxes.push(wall(inner - 0.16, inner + 0.16, entry.floor.minZ, entry.transform.z - 0.75));
+    boxes.push(wall(inner - 0.16, inner + 0.16, entry.transform.z + 0.75, entry.floor.maxZ));
+  }
+
+  return boxes;
 }

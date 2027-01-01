@@ -295,10 +295,9 @@ export class ShipDeck {
       { minX: -4.55, maxX: -4.02, minZ: -9.5, maxZ: 10.5 },
       { minX: 4.02, maxX: 4.55, minZ: -9.5, maxZ: 10.5 },
       { minX: -8.4, maxX: 8.4, minZ: 20.85, maxZ: 21.25 },
-      { minX: -3.4, maxX: -1.35, minZ: -10.6, maxZ: -9.45 },
-      { minX: 1.35, maxX: 3.4, minZ: -10.6, maxZ: -9.45 },
-      { minX: -0.3, maxX: 0.3, minZ: 0.9, maxZ: 1.5 },
-      { minX: -3.3, maxX: 0.3, minZ: -0.95, maxZ: 1.75 },
+      { minX: -3.4, maxX: -1.7, minZ: -10.6, maxZ: -9.45 },
+      { minX: 1.7, maxX: 3.4, minZ: -10.6, maxZ: -9.45 },
+      { minX: -3.3, maxX: 0.35, minZ: -0.95, maxZ: 1.75 },
     ];
   }
 

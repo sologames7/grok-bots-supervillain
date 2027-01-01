@@ -49,6 +49,7 @@ async function main(): Promise<void> {
   uiContainer.appendChild(rightPanel);
 
   const scene = new SceneManager(viewerContainer);
+  (window as unknown as { __walkPose?: () => { x: number; z: number; yaw: number } }).__walkPose = () => scene.getWalkPose();
   const fleet = createFleetStore();
   let selectedCrewId: string | null = null;
 
@@ -57,6 +58,7 @@ async function main(): Promise<void> {
     uiContainer,
     (mode) => {
       scene.setCameraMode(mode);
+      uiContainer.classList.toggle('walk-mode', mode === 'walk');
       flyHint.setText(mode === 'walk'
         ? 'Marche · ZQSD/WASD · E · M salles · manette'
         : 'WASD/ZQSD · Clic droit regarder · Q/E haut/bas · Molette avancer');
@@ -262,6 +264,7 @@ async function main(): Promise<void> {
       const next = current === 'orbit' ? 'walk' : 'orbit';
       scene.setCameraMode(next);
       topBar.setCameraMode(next);
+      uiContainer.classList.toggle('walk-mode', next === 'walk');
       flyHint.setText('Marche · ZQSD/WASD · souris verrouillée · manette · joystick gauche');
       flyHint.setVisible(next === 'walk');
     },
@@ -417,17 +420,22 @@ async function main(): Promise<void> {
     const target = event.target;
     if (target instanceof HTMLElement && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
     if (scene.getCameraMode() !== 'walk') scene.setCameraMode('walk');
+    uiContainer.classList.add('walk-mode');
+    topBar.setCameraMode('walk');
     const menu = document.getElementById('room-menu');
     scene.setRoomMenu(menu?.classList.contains('hidden') ?? true);
   });
 
   if (params.get('walk') === '1') {
-    window.setTimeout(() => {
+    const openWalk = () => {
       scene.enterWalkAtCommand();
       topBar.setCameraMode('walk');
+      uiContainer.classList.add('walk-mode');
       flyHint.setText('Marche · ZQSD/WASD · E · M salles · manette');
       flyHint.setVisible(true);
-    }, 1200);
+    };
+    window.setTimeout(openWalk, 1200);
+    window.setTimeout(openWalk, 2400);
   }
 }
 

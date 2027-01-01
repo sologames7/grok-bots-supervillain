@@ -138,12 +138,17 @@ export class OfficeRooms {
       const dz = camera.z - room.transform.z;
       group.visible = Math.hypot(dx, dz) < 28;
     }
+    let nearest: Desk | null = null;
+    let nearestDist = 3;
     for (const desk of this.desks) {
       const pulse = desk.group.userData.pulse as FlotteStatus | undefined;
       if (pulse === 'blocked' || pulse === 'waiting_owner') {
         const wave = 0.45 + Math.abs(Math.sin(time * 4)) * 0.55;
         const material = desk.lamp.material as THREE.MeshLambertMaterial;
         material.emissiveIntensity = wave;
+        const screen = desk.screen.material as THREE.MeshBasicMaterial;
+        screen.color.setHex(pulse === 'blocked' ? 0xef4444 : 0xf59e0b);
+        screen.color.multiplyScalar(0.45 + wave * 0.55);
       }
       if (!desk.botId) {
         desk.plate.visible = false;
@@ -151,8 +156,14 @@ export class OfficeRooms {
       }
       const dx = camera.x - desk.group.position.x;
       const dz = camera.z - desk.group.position.z;
-      desk.plate.visible = Math.hypot(dx, dz) <= 3;
+      const dist = Math.hypot(dx, dz);
+      desk.plate.visible = false;
+      if (dist <= 3 && dist < nearestDist) {
+        nearestDist = dist;
+        nearest = desk;
+      }
     }
+    if (nearest) nearest.plate.visible = true;
   }
 
   private buildRoom(room: RoomConfig): THREE.Group {
@@ -166,9 +177,10 @@ export class OfficeRooms {
     const wallH = 2.4;
     const thick = 0.12;
     this.addWalls(group, room, color, wallH, thick);
-    const lamp = new THREE.PointLight(0xfff1d6, 1.4, 9, 1.6);
+    const lamp = new THREE.PointLight(0xfff1d6, room.id === 'hold' ? 3.2 : 1.8, 14, 1.4);
     lamp.position.set(x, 2.15, z);
     group.add(lamp);
+    group.add(box(width, 0.08, depth, 0x6d5c48, x, 2.92, z));
     const label = sign(room.label, '#f5d76e');
     const signZ = room.id === 'hold' ? room.floor.minZ + 0.2 : z;
     const signX = room.id === 'hold' ? x : (x < 0 ? room.floor.minX + 0.2 : room.floor.maxX - 0.2);
@@ -181,7 +193,11 @@ export class OfficeRooms {
       station.position.set(desk.x, 0.54, desk.z);
       if (room.id !== 'hold') station.rotation.y = room.transform.x < 0 ? -Math.PI / 2 : Math.PI / 2;
       station.add(box(1.05, 0.08, 0.62, 0x6b4a2b, 0, 0.72, 0));
-      const screen = box(0.7, 0.42, 0.06, 0x1b2430, 0, 1.05, -0.22);
+      const screen = new THREE.Mesh(
+        new THREE.BoxGeometry(0.7, 0.42, 0.06),
+        new THREE.MeshBasicMaterial({ color: 0x141820 })
+      );
+      screen.position.set(0, 1.05, -0.22);
       const lamp = box(0.12, 0.18, 0.12, 0x222222, 0.46, 0.86, 0.1);
       station.add(screen, lamp);
       const plate = plateSprite();
@@ -223,9 +239,19 @@ export class OfficeRooms {
       group.add(box((width - 1.6) / 2, wallH, thick, color, x + width / 4 + 0.4, 1.7, room.floor.maxZ));
       for (const side of [-1, 1]) {
         const wallX = side < 0 ? room.floor.minX : room.floor.maxX;
-        group.add(box(thick, wallH, 1.1, color, wallX, 1.7, room.floor.minZ + 0.55));
-        group.add(box(thick, wallH, 1.1, color, wallX, 1.7, z));
-        group.add(box(thick, wallH, 1.1, color, wallX, 1.7, room.floor.maxZ - 0.55));
+        const gaps = ROOMS
+          .filter((entry) => entry.id !== 'hold' && entry.id !== 'command' && entry.id !== 'main' && Math.sign(entry.transform.x) === side)
+          .map((entry) => entry.transform.z)
+          .sort((a, b) => a - b);
+        let cursor = room.floor.minZ;
+        for (const gap of gaps) {
+          const end = gap - 0.75;
+          if (end > cursor) group.add(box(thick, wallH, end - cursor, color, wallX, 1.7, (cursor + end) / 2));
+          cursor = gap + 0.75;
+        }
+        if (room.floor.maxZ > cursor) {
+          group.add(box(thick, wallH, room.floor.maxZ - cursor, color, wallX, 1.7, (cursor + room.floor.maxZ) / 2));
+        }
       }
       return;
     }
@@ -239,27 +265,23 @@ export class OfficeRooms {
   }
 
   private paintDesk(desk: Desk, status: FlotteStatus, name: string, task: string): void {
-    const screen = desk.screen.material as THREE.MeshLambertMaterial;
+    const screen = desk.screen.material as THREE.MeshBasicMaterial;
     const lamp = desk.lamp.material as THREE.MeshLambertMaterial;
     desk.group.userData.pulse = status;
     if (status === 'working') {
-      screen.emissive = new THREE.Color(0x7dcea0);
-      screen.emissiveIntensity = 0.9;
+      screen.color = new THREE.Color(0x8dffb0);
       lamp.emissive = new THREE.Color(0xffe2a8);
       lamp.emissiveIntensity = 1;
     } else if (status === 'blocked') {
-      screen.emissive = new THREE.Color(0xef4444);
-      screen.emissiveIntensity = 0.7;
+      screen.color = new THREE.Color(0xef4444);
       lamp.emissive = new THREE.Color(0xef4444);
       lamp.emissiveIntensity = 0.8;
     } else if (status === 'waiting_owner') {
-      screen.emissive = new THREE.Color(0xf59e0b);
-      screen.emissiveIntensity = 0.7;
+      screen.color = new THREE.Color(0xf59e0b);
       lamp.emissive = new THREE.Color(0xf59e0b);
       lamp.emissiveIntensity = 0.8;
     } else {
-      screen.emissive = new THREE.Color(0x000000);
-      screen.emissiveIntensity = 0;
+      screen.color = new THREE.Color(0x141820);
       lamp.emissive = new THREE.Color(0x000000);
       lamp.emissiveIntensity = 0;
     }
