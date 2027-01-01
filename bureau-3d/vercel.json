@@ -10,6 +10,8 @@
     { "source": "/secours/", "destination": "/secours.html" },
     { "source": "/carte", "destination": "/carte.html" },
     { "source": "/carte/", "destination": "/carte.html" },
+    { "source": "/fourmiliere", "destination": "/fourmiliere.html" },
+    { "source": "/fourmiliere/", "destination": "/fourmiliere.html" },
     { "source": "/ecrans", "destination": "/index.html" },
     { "source": "/ecrans/", "destination": "/index.html" }
   ],

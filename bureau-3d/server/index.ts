@@ -10,6 +10,7 @@ import { handleConsoleRequest } from '../api/console-handler.js';
 import { ensureConsoleTable, setConsolePool } from '../api/console-store.js';
 import { ensureGareTable, handleGareBoardRequest, setGarePool } from '../api/gare-store.js';
 import { allowAttempt, publicCatalog, readProgress, verifyAnswer } from '../api/carte-store.js';
+import { readFourmiliereEtat } from '../api/fourmiliere-store.js';
 
 const { Pool } = pg;
 
@@ -839,10 +840,20 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (url.pathname === '/api/flotte/etat' && req.method === 'GET') {
+    if (!(await canPatchAgent(req))) {
+      jsonError(res, 401, corsHeaders, 'Unauthorized');
+      return;
+    }
     const source = process.env.FLOTTE_ETAT_URL || '';
     if (!source) {
-      res.writeHead(204, { ...corsHeaders, 'Cache-Control': 'no-store' });
-      res.end();
+      const live = await readFourmiliereEtat();
+      if (!live) {
+        res.writeHead(204, { ...corsHeaders, 'Cache-Control': 'no-store' });
+        res.end();
+        return;
+      }
+      res.writeHead(200, { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify(live));
       return;
     }
     try {
@@ -1188,6 +1199,14 @@ const server = http.createServer(async (req, res) => {
       const secoursPath = resolveSafeDistPath('/secours.html');
       if (secoursPath && fs.existsSync(secoursPath) && fs.statSync(secoursPath).isFile()) {
         serveStaticFile(res, secoursPath);
+        return;
+      }
+    }
+
+    if (rawPath === '/fourmiliere' || rawPath === '/fourmiliere/') {
+      const fourmilierePath = resolveSafeDistPath('/fourmiliere.html');
+      if (fourmilierePath && fs.existsSync(fourmilierePath) && fs.statSync(fourmilierePath).isFile()) {
+        serveStaticFile(res, fourmilierePath);
         return;
       }
     }

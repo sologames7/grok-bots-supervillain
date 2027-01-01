@@ -1,0 +1,15 @@
+{
+  "generated_at": "2026-01-01T12:00:00Z",
+  "bots": [
+    { "id": "bot-01", "name": "Bot 01", "pole": "Création", "status": "working", "verbe": "écrit", "updated_at": "2026-01-01T11:58:00Z" },
+    { "id": "bot-02", "name": "Bot 02", "pole": "Vision", "status": "working", "verbe": "relit", "updated_at": "2026-01-01T11:57:00Z" },
+    { "id": "bot-03", "name": "Bot 03", "pole": "Machines", "status": "idle", "updated_at": "2026-01-01T11:40:00Z" },
+    { "id": "bot-04", "name": "Bot 04", "pole": "Création", "status": "working", "verbe": "monte", "updated_at": "2026-01-01T11:56:00Z" },
+    { "id": "bot-05", "name": "Bot 05", "pole": "Vision", "status": "idle", "updated_at": "2026-01-01T11:20:00Z" },
+    { "id": "bot-06", "name": "Bot 06", "pole": "Groupe", "status": "working", "verbe": "attend", "updated_at": "2026-01-01T11:59:00Z", "groupe": true }
+  ],
+  "projets_en_cours": [],
+  "projets_termines": [],
+  "contacts": [],
+  "contacts_disponibles": false
+}
