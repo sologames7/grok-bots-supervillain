@@ -1,0 +1,69 @@
+{
+  "merchants": [
+    {
+      "id": "marchand-1",
+      "nom": "Marchand du matin",
+      "enigme": "Je suis plein le matin et vide le soir. On me trouve là où l'on dort.",
+      "reponse_hash": "43bac36b3e96ae61c6db04ecb0a8d849d88309653f38394e0fddc2408f9ed94a",
+      "lieu": { "x": 0, "y": 3 },
+      "poste": { "x": -8.2, "y": 7.4 }
+    },
+    {
+      "id": "marchand-2",
+      "nom": "Marchande de l'eau",
+      "enigme": "Je donne à boire sans jamais marcher. Les seaux viennent à moi.",
+      "reponse_hash": "adb2adefbf2427d4a4d4bfbe1c4a6b0b58c3888307f1955aa40f66f0a37570b9",
+      "lieu": { "x": 0, "y": -3 },
+      "poste": { "x": 8.4, "y": 6.8 }
+    },
+    {
+      "id": "marchand-3",
+      "nom": "Gardien de la côte",
+      "enigme": "La nuit je tourne et je montre le chemin aux bateaux.",
+      "reponse_hash": "9e1972f14b0237920d35837a5996e66bdabe4ddbc3a00249aa78fc3f1796a466",
+      "lieu": { "x": -2.121, "y": 5.121 },
+      "poste": { "x": -8.6, "y": -1.2 }
+    },
+    {
+      "id": "marchand-4",
+      "nom": "Meunier",
+      "enigme": "Le vent fait tourner mes bras, et la farine sort de mon ventre.",
+      "reponse_hash": "344b184ba9e41832df8b2338cd04a4e5fac59df87eb2355906fc6b7b8f44f3cd",
+      "lieu": { "x": 0, "y": 0 },
+      "poste": { "x": 8.8, "y": -0.6 }
+    },
+    {
+      "id": "marchand-5",
+      "nom": "Veilleur",
+      "enigme": "Je suis haute, je vois loin, et l'on monte en moi par un escalier.",
+      "reponse_hash": "13546fe87769cb62cb4422a2b8925fff54508f3d16a243d48c8381b6383bc97a",
+      "lieu": { "x": 2.772, "y": -4.148 },
+      "poste": { "x": -7.4, "y": -7.2 }
+    },
+    {
+      "id": "marchand-6",
+      "nom": "Passeur",
+      "enigme": "Je relie deux rives sans être un bateau.",
+      "reponse_hash": "b3120ed6dab51b35528449030f02664175ce39bcffe999f58d90978b506b639f",
+      "lieu": { "x": 5.346, "y": 2.724 },
+      "poste": { "x": 7.6, "y": -7.4 }
+    },
+    {
+      "id": "marchand-7",
+      "nom": "Chercheuse",
+      "enigme": "Je suis une bouche dans la colline, sombre et fraîche.",
+      "reponse_hash": "6e344cfd42554912051b2e519ae1e860776a7440660802477f721050423f2e9a",
+      "lieu": { "x": -5.346, "y": 2.724 },
+      "poste": { "x": -2.4, "y": 8.8 }
+    },
+    {
+      "id": "marchand-8",
+      "nom": "Jardinière",
+      "enigme": "On m'arrose, j'ai des allées, et les fleurs y poussent en rangs.",
+      "reponse_hash": "b0ed5365dcfa623866bc4be76c80060a7ac05d6eeae9252aa329469e15e234af",
+      "lieu": { "x": 0, "y": -6 },
+      "poste": { "x": 2.8, "y": 8.6 }
+    }
+  ],
+  "final": { "titre": "Quête finale" }
+}

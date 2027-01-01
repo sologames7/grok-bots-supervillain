@@ -8,6 +8,8 @@
     { "source": "/gare/", "destination": "/gare.html" },
     { "source": "/secours", "destination": "/secours.html" },
     { "source": "/secours/", "destination": "/secours.html" },
+    { "source": "/carte", "destination": "/carte.html" },
+    { "source": "/carte/", "destination": "/carte.html" },
     { "source": "/ecrans", "destination": "/index.html" },
     { "source": "/ecrans/", "destination": "/index.html" }
   ],

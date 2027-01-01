@@ -1,0 +1,23 @@
+CREATE TABLE IF NOT EXISTS carte_enigmes (
+  id TEXT PRIMARY KEY,
+  nom TEXT NOT NULL,
+  enigme TEXT NOT NULL,
+  reponse_hash TEXT NOT NULL,
+  lieu_x DOUBLE PRECISION NOT NULL,
+  lieu_y DOUBLE PRECISION NOT NULL,
+  poste_x DOUBLE PRECISION,
+  poste_y DOUBLE PRECISION,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS carte_progress (
+  user_id TEXT NOT NULL,
+  merchant_id TEXT NOT NULL,
+  solved_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (user_id, merchant_id)
+);
+
+CREATE TABLE IF NOT EXISTS carte_meta (
+  id TEXT PRIMARY KEY,
+  titre TEXT NOT NULL
+);
