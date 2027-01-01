@@ -90,7 +90,7 @@ export class OfficeRooms {
 
   constructor() {
     this.group.name = 'OfficeRooms';
-    const fill = new THREE.HemisphereLight(0xf2efe6, 0x2a241c, 0.85);
+    const fill = new THREE.HemisphereLight(0xf2efe6, 0x2a241c, 1.15);
     fill.position.set(0, 6, -15);
     this.group.add(fill);
     for (const room of ROOMS) {
@@ -177,7 +177,7 @@ export class OfficeRooms {
     const wallH = 2.4;
     const thick = 0.12;
     this.addWalls(group, room, color, wallH, thick);
-    const lamp = new THREE.PointLight(0xfff1d6, room.id === 'hold' ? 3.2 : 1.8, 14, 1.4);
+    const lamp = new THREE.PointLight(0xfff1d6, room.id === 'hold' ? 5.2 : 2.8, 16, 1.2);
     lamp.position.set(x, 2.15, z);
     group.add(lamp);
     group.add(box(width, 0.08, depth, 0x6d5c48, x, 2.92, z));
@@ -197,7 +197,8 @@ export class OfficeRooms {
         new THREE.BoxGeometry(0.7, 0.42, 0.06),
         new THREE.MeshBasicMaterial({ color: 0x141820 })
       );
-      screen.position.set(0, 1.05, -0.22);
+      screen.position.set(0, 1.12, -0.22);
+      screen.scale.set(1.08, 1.18, 1);
       const lamp = box(0.12, 0.18, 0.12, 0x222222, 0.46, 0.86, 0.1);
       station.add(screen, lamp);
       const plate = plateSprite();

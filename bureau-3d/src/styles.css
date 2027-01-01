@@ -1340,6 +1340,25 @@ html, body {
   padding-bottom: 6px;
 }
 
+@media (max-width: 720px) {
+  #ui.walk-mode .top-bar {
+    height: 44px;
+    min-height: 44px;
+    flex-wrap: nowrap;
+    padding: 6px 8px;
+  }
+
+  #ui.walk-mode .top-bar-title,
+  #ui.walk-mode .scene-view-toggle,
+  #ui.walk-mode .assets-toggle,
+  #ui.walk-mode .console-toggle,
+  #ui.walk-mode .deck-toggle,
+  #ui.walk-mode .mode-btn[data-mode="orbit"],
+  #ui.walk-mode .mode-btn[data-mode="freefly"] {
+    display: none;
+  }
+}
+
 #ui.demo-mode .fleet-stream-hud {
   top: 168px;
 }

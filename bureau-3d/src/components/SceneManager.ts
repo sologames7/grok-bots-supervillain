@@ -60,6 +60,7 @@ export class SceneManager {
   private gareSignature = '';
   private commandRoot: THREE.Object3D | null = null;
   private office = new OfficeRooms();
+  private walkLights = new THREE.Group();
   private flotte: FlotteEtat | null = null;
   private walkRoom = 'command';
   private roomMenuOpen = false;
@@ -234,6 +235,21 @@ export class SceneManager {
     const fillLight = new THREE.DirectionalLight(0xc8dcff, 0.4);
     fillLight.position.set(-10, 10, -8);
     this.scene.add(fillLight);
+
+    this.walkLights.name = 'WalkLights';
+    this.walkLights.visible = false;
+    const spots: Array<[number, number, number]> = [
+      [1.8, 3.1, 6.2],
+      [0.4, 3.1, -2.4],
+      [0, 3.0, -8.6],
+      [0, 3.0, -12.2],
+    ];
+    for (const [x, y, z] of spots) {
+      const lamp = new THREE.PointLight(0xffe6c4, 3.4, 16, 1.2);
+      lamp.position.set(x, y, z);
+      this.walkLights.add(lamp);
+    }
+    this.scene.add(this.walkLights);
   }
 
   private setupEventListeners(): void {
@@ -900,6 +916,8 @@ export class SceneManager {
     if (leavingWalk) {
       this.walk.leave();
       this.ship.setWalkLabels(true);
+      this.walkLights.visible = false;
+      this.setBowVisible(true);
       this.crewGroup.visible = this.view === 'ship';
       this.miis.forEach((mii) => {
         mii.visible = true;
@@ -919,6 +937,8 @@ export class SceneManager {
       this.walk.setFloors(walkableFloors());
       this.ship.setWalkLabels(false);
       this.crewGroup.visible = false;
+      this.walkLights.visible = true;
+      this.setBowVisible(false);
       this.walk.enter(2.3, 8.1, 0);
       this.placeWalkPosts();
     } else {
@@ -1249,6 +1269,11 @@ export class SceneManager {
 
   getWalkPose(): { x: number; z: number; yaw: number } {
     return this.walk.pose();
+  }
+
+  private setBowVisible(visible: boolean): void {
+    const bow = this.ship.group.getObjectByName('BowCone');
+    if (bow) bow.visible = visible;
   }
 
   getCamera(): THREE.Camera {
