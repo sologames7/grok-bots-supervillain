@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { answerMatches, hashAnswer, normalizeAnswer } from '../src/carte/answer';
-import { catalogOrExample, exampleCatalog, parseCatalog } from '../src/carte/catalog';
+import { catalogOrExample, exampleCatalog, merchantProgress, parseCatalog, shouldOpenFinal } from '../src/carte/catalog';
 import { allLit, liesOnYinYang, yinYangLieux } from '../src/carte/yinyang';
 import {
   allowAttempt,
@@ -145,10 +145,47 @@ describe('carte verifier', () => {
     expect(await verifyAnswer('joueur', 'm1', '  ALPHA test ')).toEqual({ ok: true });
     const after = await publicCatalog('joueur');
     expect(after.merchants[0]?.resolu).toBe(true);
+    expect(after.final.final_disponible).toBe(true);
     expect(after.final.enigme).toBe('Question finale de test');
     expect(JSON.stringify(after)).not.toContain(hashOnServer('omega test'));
     expect(await verifyAnswer('joueur', 'final', 'omega test')).toEqual({ ok: true });
-    expect((await publicCatalog('joueur')).final.resolu).toBe(true);
+    const done = await publicCatalog('joueur');
+    expect(done.final.resolu).toBe(true);
+    expect(merchantProgress(['m1', 'final'], syntheticCatalog().merchants)).toEqual({ done: 1, total: 1 });
+  });
+
+  it('ends at the title when every merchant is solved and no final hash exists', async () => {
+    setCatalogForTests({
+      exemple: false,
+      final: { titre: 'Quête finale', enigme: 'Question finale de test', reponse_hash: '' },
+      merchants: [{
+        id: 'm1',
+        nom: 'Marchand test',
+        enigme: 'Question de test',
+        reponse_hash: hashOnServer('alpha test'),
+        lieu: { x: 0, y: 3 },
+      }],
+    });
+    expect(await verifyAnswer('joueur', 'm1', 'alpha test')).toEqual({ ok: true });
+    const published = await publicCatalog('joueur');
+    expect(published.final.final_disponible).toBe(false);
+    expect(published.final.enigme).toBeUndefined();
+    expect(published.final.titre).toBe('Quête finale');
+    expect(JSON.stringify(published)).not.toMatch(/reponse_hash|final_hash/);
+    expect(shouldOpenFinal(published.final)).toBe(false);
+    expect(await verifyAnswer('joueur', 'final', 'omega test')).toEqual({ ok: false });
+  });
+
+  it('opens the final question only when the server marks it available', () => {
+    expect(shouldOpenFinal({ final_disponible: false, enigme: 'Question finale de test' })).toBe(false);
+    expect(shouldOpenFinal({ final_disponible: true, enigme: 'Question finale de test' })).toBe(true);
+    expect(shouldOpenFinal({ final_disponible: true, enigme: 'Question finale de test', resolu: true })).toBe(false);
+  });
+
+  it('counts merchants only, even after the final riddle is solved', () => {
+    const merchants = [{ id: 'm1' }, { id: 'm2' }];
+    expect(merchantProgress(['m1', 'm2'], merchants)).toEqual({ done: 2, total: 2 });
+    expect(merchantProgress(['m1', 'm2', 'final'], merchants)).toEqual({ done: 2, total: 2 });
   });
 
   it('allows ten checks a minute and refuses the next one', () => {

@@ -196,7 +196,8 @@ export async function publicCatalog(userId) {
   const catalog = await readCatalog();
   const solved = new Set(await readProgress(userId));
   const unlocked = allMerchantsSolved(catalog, solved);
-  const finalEnigme = unlocked && catalog.final?.enigme ? String(catalog.final.enigme) : '';
+  const finalDisponible = /^[a-f0-9]{64}$/.test(String(catalog.final?.reponse_hash || ''));
+  const finalEnigme = unlocked && finalDisponible && catalog.final?.enigme ? String(catalog.final.enigme) : '';
   return {
     exemple: Boolean(catalog.exemple),
     merchants: catalog.merchants.map((merchant) => ({
@@ -208,6 +209,7 @@ export async function publicCatalog(userId) {
     })),
     final: {
       titre: catalog.final?.titre || 'Quête finale',
+      final_disponible: finalDisponible,
       ...(finalEnigme ? { enigme: finalEnigme } : {}),
       resolu: solved.has('final'),
     },

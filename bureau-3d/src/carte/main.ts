@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { answerMatches } from './answer';
-import { exampleCatalog, parseCatalog, type CarteCatalog, type CarteMerchant } from './catalog';
+import { exampleCatalog, merchantProgress, parseCatalog, shouldOpenFinal, type CarteCatalog, type CarteMerchant } from './catalog';
 import { allLit, yinYangCurves } from './yinyang';
 import { viewSize } from '../boot/fallback';
 import './carte.css';
@@ -171,7 +171,8 @@ let reveal = 0;
 let finaleOn = false;
 
 function paintProgress(): void {
-  progressEl.textContent = `${solved.size}/${catalog.merchants.length}`;
+  const progress = merchantProgress(solved, catalog.merchants);
+  progressEl.textContent = `${progress.done}/${progress.total}`;
   badge.hidden = !catalog.exemple;
 }
 
@@ -271,7 +272,7 @@ async function refreshCatalog(): Promise<void> {
 
 async function unlockFinal(): Promise<void> {
   await refreshCatalog();
-  if (catalog.final.enigme && !catalog.final.resolu) {
+  if (shouldOpenFinal(catalog.final)) {
     openFinal();
     return;
   }
@@ -410,7 +411,9 @@ async function boot(): Promise<void> {
       const response = await fetch('/api/carte/progress', { cache: 'no-store' });
       if (response.ok) {
         const body = await response.json() as { solved?: string[] };
-        solved = new Set(body.solved ?? []);
+        const ids = body.solved ?? [];
+        solved = new Set(ids.filter((id) => id !== 'final'));
+        if (ids.includes('final')) catalog.final.resolu = true;
       }
     } catch {
       solved = new Set();

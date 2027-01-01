@@ -293,6 +293,9 @@ function devViewer(): Identity {
   if (typeof process === "undefined") {
     return { verified: false, reason: "missing_header" };
   }
+  if (trimmed(process.env.NODE_ENV) === "production") {
+    return { verified: false, reason: "missing_header" };
+  }
   if (trimmed(process.env.CURSOR_APP_ID) !== "" || trimmed(process.env.VERCEL) !== "") {
     return { verified: false, reason: "missing_header" };
   }

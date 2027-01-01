@@ -25,7 +25,7 @@ export function publicCatalog(userId: string): Promise<{
     lieu: { x: number; y: number };
     resolu: boolean;
   }>;
-  final: { titre: string; enigme?: string; resolu: boolean };
+  final: { titre: string; final_disponible: boolean; enigme?: string; resolu: boolean };
 }>;
 export function readProgress(userId: string): Promise<string[]>;
 export function verifyAnswer(userId: string, merchantId: string, answer: string): Promise<{ ok: boolean }>;

@@ -41,6 +41,22 @@ describe('carte routes', () => {
     });
   });
 
+  it('refuses a production check that has no identity header and no app id', async () => {
+    const previous = process.env.CURSOR_APP_ID;
+    delete process.env.CURSOR_APP_ID;
+    try {
+      const response = await fetch(`${baseUrl()}/api/carte/verifier`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: 'm1', reponse: 'alpha test' }),
+      });
+      expect(response.status).toBe(401);
+    } finally {
+      if (previous == null) delete process.env.CURSOR_APP_ID;
+      else process.env.CURSOR_APP_ID = previous;
+    }
+  });
+
   it('returns the catalog without any hash', async () => {
     const response = await fetch(`${baseUrl()}/api/carte/enigmes`, { headers: auth });
     expect(response.status).toBe(200);
@@ -67,7 +83,8 @@ describe('carte routes', () => {
     });
     expect(await right.json()).toEqual({ ok: true });
     const catalog = await fetch(`${baseUrl()}/api/carte/enigmes`, { headers: auth });
-    const body = await catalog.json() as { final: { enigme?: string } };
+    const body = await catalog.json() as { final: { enigme?: string; final_disponible?: boolean } };
+    expect(body.final.final_disponible).toBe(true);
     expect(body.final.enigme).toBe('Question finale de test');
   });
 });
