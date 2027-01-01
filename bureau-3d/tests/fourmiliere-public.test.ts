@@ -2,118 +2,110 @@ import { describe, expect, it } from 'vitest';
 import {
   PUBLIC_BOT_FIELDS,
   parisCalendarDate,
+  parisDateMinus,
   publicSnapshotDate,
+  publishStoredPublicSnapshot,
   sanitizePublicFourmiliere,
 } from '../api/fourmiliere-public.js';
-import { publicFourmilierePayload, resetPublicFourmiliereSnapshot } from '../api/fourmiliere/public.js';
+import { publicFourmilierePayload } from '../api/fourmiliere/public.js';
 
-const now = Date.parse('2027-01-01T12:00:00Z');
-const snapshot = publicSnapshotDate(now);
+const morning = Date.parse('2027-01-01T08:00:00Z');
+const evening = Date.parse('2027-01-01T21:30:00Z');
+const snapshot = publicSnapshotDate(morning);
 
-function preciseStamp(value: string): boolean {
-  return /\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(value) || /\d{2}:\d{2}:\d{2}/.test(value);
+function storedRow(date: string) {
+  return {
+    date_instantane: date,
+    bots: [
+      { agent_id: 'bot-listed', nom: 'Public Listed', pole: 'Machines', actif_aujourdhui: true },
+      { agent_id: 'bot-outside', nom: 'Public Outside', pole: 'Vision', actif_aujourdhui: true },
+    ],
+  };
 }
 
-describe('fourmiliere public sanitizer', () => {
-  it('keeps only the allowlisted bot fields and drops an injected secret', () => {
+describe('fourmiliere public snapshot', () => {
+  it('serves EXEMPLE when the public row is absent', async () => {
+    const payload = await publicFourmilierePayload(morning, { FOURMILIERE_PUBLIC_IDS: 'bot-listed' }, async () => null);
+    expect(payload.exemple).toBe(true);
+    expect(payload.date_instantane).toBe(snapshot);
+    expect(payload.bots.some((bot) => bot.nom === 'Bot 01')).toBe(true);
+    expect(JSON.stringify(payload)).not.toContain('agent_id');
+  });
+
+  it('serves EXEMPLE when the stored date is older than J-2', async () => {
+    const tooOld = parisDateMinus(morning, 3);
+    expect(publishStoredPublicSnapshot(storedRow(tooOld), morning, ['bot-listed'])).toBeNull();
+    const payload = await publicFourmilierePayload(
+      morning,
+      { FOURMILIERE_PUBLIC_IDS: 'bot-listed' },
+      async () => storedRow(tooOld)
+    );
+    expect(payload.exemple).toBe(true);
+    expect(payload.date_instantane).toBe(snapshot);
+    expect(JSON.stringify(payload)).not.toContain('Public Listed');
+  });
+
+  it('serves EXEMPLE when the stored date is the current Paris day', async () => {
+    const payload = await publicFourmilierePayload(
+      morning,
+      { FOURMILIERE_PUBLIC_IDS: 'bot-listed' },
+      async () => storedRow(parisCalendarDate(morning))
+    );
+    expect(payload.exemple).toBe(true);
+  });
+
+  it('filters the stored row by allowlisted agent id and never exposes agent_id', async () => {
+    const payload = await publicFourmilierePayload(
+      morning,
+      { FOURMILIERE_PUBLIC_IDS: 'bot-listed' },
+      async () => storedRow(snapshot)
+    );
+    expect(payload.exemple).toBe(false);
+    expect(payload.date_instantane).toBe(snapshot);
+    expect(payload.bots).toEqual([{ nom: 'Public Listed', pole: 'Machines', actif_aujourdhui: true }]);
+    expect(Object.keys(payload.bots[0] ?? {}).sort()).toEqual([...PUBLIC_BOT_FIELDS].sort());
+    const raw = JSON.stringify(payload);
+    expect(raw).not.toContain('agent_id');
+    expect(raw).not.toContain('bot-listed');
+    expect(raw).not.toContain('bot-outside');
+    expect(raw).not.toContain('Public Outside');
+  });
+
+  it('keeps a J-2 snapshot and returns the same body at two hours of the same day', async () => {
+    const j2 = parisDateMinus(morning, 2);
+    const readRow = async () => storedRow(j2);
+    const env = { FOURMILIERE_PUBLIC_IDS: 'bot-listed' };
+    const first = await publicFourmilierePayload(morning, env, readRow);
+    const second = await publicFourmilierePayload(evening, env, readRow);
+    expect(first.date_instantane).toBe(j2);
+    expect(first).toEqual(second);
+    expect(JSON.stringify(first)).toBe(JSON.stringify(second));
+  });
+
+  it('serves only EXEMPLE data when the allowlist is empty', async () => {
+    const payload = await publicFourmilierePayload(morning, {}, async () => storedRow(snapshot));
+    expect(payload.exemple).toBe(true);
+    expect(payload.bots.some((bot) => bot.nom === 'Bot 01')).toBe(true);
+    expect(JSON.stringify(payload)).not.toContain('Public Listed');
+  });
+
+  it('keeps the example sanitizer free of private fields', () => {
     const published = sanitizePublicFourmiliere({
-      exemple: false,
-      generated_at: '2027-01-01T12:00:00Z',
+      exemple: true,
       bots: [{
         id: 'bot-secret',
         name: 'Bot 01',
         pole: 'Création',
         status: 'working',
-        verbe: 'écrit',
-        updated_at: `${snapshot}T10:00:00Z`,
+        updated_at: '2027-01-01T10:00:00Z',
         task: 'dossier privé',
-        thought: 'note interne',
-        message: 'texte de message',
-        secret_note: 'champ injecté',
       }],
-    }, now, ['bot-secret']);
-    expect(published.bots).toHaveLength(1);
-    expect(Object.keys(published.bots[0] ?? {}).sort()).toEqual([...PUBLIC_BOT_FIELDS].sort());
-    expect(published.bots[0]).toEqual({
-      nom: 'Bot 01',
-      pole: 'Création',
-      actif_aujourdhui: true,
-    });
-    expect(published.date_instantane).toBe(snapshot);
-    expect(published).not.toHaveProperty('depuis');
+    }, morning);
+    expect(published.exemple).toBe(true);
+    expect(published.bots[0]).toEqual({ nom: 'Bot 01', pole: 'Création', actif_aujourdhui: true });
     const raw = JSON.stringify(published);
-    expect(raw).not.toContain('depuis');
     expect(raw).not.toContain('bot-secret');
     expect(raw).not.toContain('dossier privé');
-    expect(raw).not.toContain('note interne');
-    expect(raw).not.toContain('texte de message');
-    expect(raw).not.toContain('champ injecté');
-    expect(raw).not.toContain('écrit');
-    expect(preciseStamp(raw)).toBe(false);
-  });
-
-  it('never dates the snapshot on the current Paris day and drops current-day activity', () => {
-    expect(snapshot).toBe('2026-12-31');
-    expect(snapshot).not.toBe(parisCalendarDate(now));
-    const published = sanitizePublicFourmiliere({
-      bots: [{
-        id: 'bot-live',
-        name: 'Bot 02',
-        pole: 'Vision',
-        status: 'working',
-        updated_at: '2027-01-01T11:00:00Z',
-      }],
-    }, now, ['bot-live']);
-    expect(published.date_instantane).toBe('2026-12-31');
-    expect(published.bots[0]?.actif_aujourdhui).toBe(false);
-    expect(preciseStamp(JSON.stringify(published))).toBe(false);
-  });
-
-  it('excludes an id outside the allowlist even when that bot is active', () => {
-    const published = sanitizePublicFourmiliere({
-      bots: [
-        { id: 'bot-listed', name: 'Bot 03', pole: 'Machines', status: 'working', updated_at: `${snapshot}T09:00:00Z` },
-        { id: 'bot-outside', name: 'Bot 04', pole: 'Vision', status: 'working', updated_at: `${snapshot}T09:30:00Z` },
-      ],
-    }, now, ['bot-listed']);
-    expect(published.bots.map((bot) => bot.nom)).toEqual(['Bot 03']);
-    expect(published.bots[0]?.pole).toBe('Machines');
-    expect(JSON.stringify(published)).not.toContain('Bot 04');
-    expect(JSON.stringify(published)).not.toContain('bot-outside');
-  });
-
-  it('serves only EXEMPLE data when the allowlist is empty', async () => {
-    const previous = process.env.FOURMILIERE_PUBLIC_IDS;
-    delete process.env.FOURMILIERE_PUBLIC_IDS;
-    resetPublicFourmiliereSnapshot();
-    const liveLooking = sanitizePublicFourmiliere({
-      exemple: false,
-      bots: [{ id: 'bot-live', name: 'Bot 05', pole: 'Vision', status: 'working', updated_at: `${snapshot}T10:00:00Z` }],
-    }, now, []);
-    expect(liveLooking.bots).toEqual([]);
-    const payload = await publicFourmilierePayload(now);
-    expect(payload.exemple).toBe(true);
-    expect(payload.date_instantane).toBe(snapshot);
-    expect(payload.bots.some((bot) => bot.nom === 'Bot 01')).toBe(true);
-    expect(JSON.stringify(payload)).not.toContain('depuis');
-    if (previous === undefined) delete process.env.FOURMILIERE_PUBLIC_IDS;
-    else process.env.FOURMILIERE_PUBLIC_IDS = previous;
-  });
-
-  it('still serves a listed bot by id after it is renamed', () => {
-    const published = sanitizePublicFourmiliere({
-      bots: [{
-        id: 'bot-listed',
-        name: 'Bot 03 renommé',
-        pole: 'Machines',
-        status: 'idle',
-        updated_at: `${snapshot}T08:00:00Z`,
-      }],
-    }, now, ['bot-listed']);
-    expect(published.bots).toEqual([{
-      nom: 'Bot 03 renommé',
-      pole: 'Machines',
-      actif_aujourdhui: false,
-    }]);
+    expect(raw).not.toContain('updated_at');
   });
 });

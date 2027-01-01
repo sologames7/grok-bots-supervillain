@@ -48,6 +48,22 @@ async function getPool() {
   return pool;
 }
 
+/** Read the public snapshot row as stored. The server does not rebuild this payload. */
+export async function readPublicFourmiliereRow() {
+  try {
+    const db = await getPool();
+    if (!db) return null;
+    const result = await db.query(
+      "SELECT payload FROM grokbot.fourmiliere_etat WHERE id = 'public'"
+    );
+    const row = result.rows[0];
+    if (!row?.payload) return null;
+    return typeof row.payload === 'string' ? JSON.parse(row.payload) : row.payload;
+  } catch {
+    return null;
+  }
+}
+
 /** Read the live anthill row. Missing table or empty row returns null so the caller can keep its fallback. */
 export async function readFourmiliereEtat() {
   try {

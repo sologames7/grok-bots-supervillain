@@ -86,8 +86,11 @@ describe('fourmiliere public route', () => {
     const raw = JSON.stringify(body);
     expect(raw).not.toContain('depuis');
     expect(raw).not.toContain('updated_at');
+    expect(raw).not.toContain('agent_id');
     expect(raw).not.toContain('"id"');
     expect(raw).not.toMatch(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/);
     expect(body.bots.some((bot) => bot.nom === 'Bot 01')).toBe(true);
+    const again = await fetch(`${baseUrl()}/api/fourmiliere/public`);
+    expect(await again.json()).toEqual(body);
   });
 });

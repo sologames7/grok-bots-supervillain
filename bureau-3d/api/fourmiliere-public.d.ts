@@ -5,15 +5,20 @@ export function isPublicFourmiliereAssetPath(pathname: string): boolean;
 export function publicFourmiliereIds(env?: Record<string, string | undefined>): string[];
 export function parisCalendarDate(now?: number): string;
 export function publicSnapshotDate(now?: number): string;
-export function activeOnSnapshot(
-  bot: { updated_at?: string; status?: string; etat?: string; actif_aujourdhui?: boolean },
-  snapshotDate: string,
-  now?: number
-): boolean;
-export function sanitizePublicFourmiliere(
-  payload: unknown,
+export function parisDateMinus(now?: number, days?: number): string;
+export function publicSnapshotDateAllowed(date: string, now?: number): boolean;
+export function publishStoredPublicSnapshot(
+  row: unknown,
   now?: number,
   ids?: string[]
+): {
+  exemple: boolean;
+  date_instantane: string;
+  bots: Array<{ nom: string; pole: string; actif_aujourdhui: boolean }>;
+} | null;
+export function sanitizePublicFourmiliere(
+  payload: unknown,
+  now?: number
 ): {
   exemple: boolean;
   date_instantane: string;
