@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { COUNCIL_SURFACE } from './lot1';
+import { COUNCIL_SURFACE, orientScreenTexture } from './lot1';
 
 export interface DisplaySurface {
   name: string;
@@ -55,8 +55,7 @@ export class SurfaceRegistry {
   setSurfaceTexture(name: string, texture: THREE.Texture): boolean {
     const material = this.materials.get(name);
     if (!material) return false;
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.needsUpdate = true;
+    orientScreenTexture(texture);
     material.map = texture;
     material.emissive = new THREE.Color(0xffffff);
     material.emissiveMap = texture;

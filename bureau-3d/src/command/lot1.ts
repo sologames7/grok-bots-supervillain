@@ -51,6 +51,10 @@ export function captainBobOffset(time: number, hover = 0.08): number {
   return Math.sin(time * 1.6) * hover;
 }
 
+/** Resting veil stays discreet and still readable against the dark stern. */
+export const DOOR_REST_OPACITY = 0.22;
+export const DOOR_MOVE_OPACITY = 0.28;
+
 export function setDoorMoveMode(door: THREE.Object3D, moving: boolean): void {
   door.traverse((child) => {
     if (!(child instanceof THREE.Mesh)) return;
@@ -59,8 +63,12 @@ export function setDoorMoveMode(door: THREE.Object3D, moving: boolean): void {
       const material = child.material;
       if (!Array.isArray(material) && 'opacity' in material) {
         material.transparent = true;
-        material.opacity = moving ? 0.28 : 0.08;
+        material.opacity = moving ? DOOR_MOVE_OPACITY : DOOR_REST_OPACITY;
         material.depthWrite = false;
+        if ('emissive' in material && material.emissive instanceof THREE.Color) {
+          material.emissive.setHex(0x8eb7ff);
+          material.emissiveIntensity = moving ? 0.7 : 0.42;
+        }
         material.needsUpdate = true;
       }
       return;
@@ -69,8 +77,44 @@ export function setDoorMoveMode(door: THREE.Object3D, moving: boolean): void {
       child.visible = moving;
       return;
     }
-    if (child.name.startsWith('Door_Invisible_Shimmer_')) child.visible = moving;
+    if (child.name.startsWith('Door_Invisible_Shimmer_')) {
+      child.visible = true;
+      const material = child.material;
+      if (!Array.isArray(material) && 'opacity' in material) {
+        material.transparent = true;
+        material.depthWrite = false;
+        if ('emissive' in material && material.emissive instanceof THREE.Color) {
+          material.emissive.setHex(0x7ad7ff);
+          material.emissiveIntensity = 0.85;
+        }
+        material.needsUpdate = true;
+      }
+    }
   });
+}
+
+/** Slow rim pulse so the arch stays findable while the dotted frame stays hidden. */
+export function pulseDoorShimmer(door: THREE.Object3D, time: number): void {
+  const wave = 0.5 + 0.5 * Math.sin(time * 0.65);
+  door.traverse((child) => {
+    if (!(child instanceof THREE.Mesh) || !child.name.startsWith('Door_Invisible_Shimmer_')) return;
+    const material = child.material;
+    if (Array.isArray(material) || !('opacity' in material)) return;
+    material.transparent = true;
+    material.opacity = 0.16 + wave * 0.28;
+    if ('emissiveIntensity' in material) material.emissiveIntensity = 0.45 + wave * 0.7;
+  });
+}
+
+/**
+ * glTF screen UVs put V=0 at the top. A canvas texture keeps that orientation
+ * only when flipY is false, the same rule already used by the gare screen.
+ */
+export function orientScreenTexture(texture: THREE.Texture): THREE.Texture {
+  texture.flipY = false;
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+  return texture;
 }
 
 export function crossedDoor(

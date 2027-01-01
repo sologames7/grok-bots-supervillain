@@ -24,6 +24,8 @@ import {
   keepExportedSpots,
   liftLot1Root,
   lot1Enabled,
+  orientScreenTexture,
+  pulseDoorShimmer,
   setDoorMoveMode,
 } from '@/command/lot1';
 import { demoGareBoard, demoGareSnapshot, paintGareBoard, type GareTextureBoard } from '@/command/gareTexture';
@@ -973,8 +975,7 @@ export class SceneManager {
     ctx.fillText('CONSEIL', 36, 80);
     ctx.font = '400 28px sans-serif';
     ctx.fillText('Table du conseil', 36, 140);
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
+    const texture = orientScreenTexture(new THREE.CanvasTexture(canvas));
     this.surfaces.setSurfaceTexture('Render_Screen_Council_01', texture);
   }
 
@@ -1012,6 +1013,7 @@ export class SceneManager {
     if (this.lot1Captain) {
       this.lot1Captain.position.y = this.lot1CaptainBaseY + captainBobOffset(time);
     }
+    if (this.lot1Door) pulseDoorShimmer(this.lot1Door, time);
     if (this.lot1Demo) {
       this.advanceLot1Demo(dt);
       return;
@@ -1075,9 +1077,7 @@ export class SceneManager {
     this.gareCanvas = document.createElement('canvas');
     this.gareCanvas.width = 1280;
     this.gareCanvas.height = 720;
-    this.gareTexture = new THREE.CanvasTexture(this.gareCanvas);
-    this.gareTexture.colorSpace = THREE.SRGBColorSpace;
-    this.gareTexture.flipY = false;
+    this.gareTexture = orientScreenTexture(new THREE.CanvasTexture(this.gareCanvas)) as THREE.CanvasTexture;
     this.setSurfaceTexture('Render_Screen_Video', this.gareTexture);
     void this.refreshGareScreen();
   }
