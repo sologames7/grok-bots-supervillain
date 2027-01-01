@@ -26,6 +26,7 @@ export class WalkControls {
   bob = false;
 
   private readonly camera: THREE.PerspectiveCamera;
+  private xrPresenting = false;
   private readonly domElement: HTMLElement;
   private readonly keys = new Set<string>();
   private colliders: Aabb[] = [];
@@ -68,6 +69,25 @@ export class WalkControls {
 
   pose(): { x: number; z: number; yaw: number } {
     return { x: this.state.x, z: this.state.z, yaw: this.state.yaw };
+  }
+
+  setXrPresenting(presenting: boolean): void {
+    this.xrPresenting = presenting;
+    if (!presenting) this.applyCamera();
+  }
+
+  addYaw(delta: number): void {
+    this.state.yaw += delta;
+    this.applyCamera();
+  }
+
+  teleport(x: number, z: number): void {
+    if (this.floors.length > 0 && !insideAny(x, z, this.floors, 0.05)) return;
+    this.state.x = x;
+    this.state.z = z;
+    this.state.vx = 0;
+    this.state.vz = 0;
+    this.applyCamera();
   }
 
   enter(x = 0, z = 7.2, yaw = 0): void {
@@ -133,6 +153,7 @@ export class WalkControls {
   }
 
   private applyCamera(): void {
+    if (this.xrPresenting) return;
     const bob = this.bob ? Math.sin(performance.now() * 0.012) * 0.035 : 0;
     this.camera.position.set(this.state.x, WALK_EYE_HEIGHT + bob, this.state.z);
     this.camera.rotation.set(this.state.pitch, this.state.yaw, 0, 'YXZ');

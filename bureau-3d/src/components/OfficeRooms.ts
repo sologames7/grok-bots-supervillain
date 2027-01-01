@@ -130,13 +130,13 @@ export class OfficeRooms {
     }
   }
 
-  update(time: number, camera: THREE.Vector3): void {
+  update(time: number, camera: THREE.Vector3, viewRadius = 28): void {
     for (const [id, group] of this.rooms) {
       const room = ROOMS.find((entry) => entry.id === id);
       if (!room) continue;
       const dx = camera.x - room.transform.x;
       const dz = camera.z - room.transform.z;
-      group.visible = Math.hypot(dx, dz) < 28;
+      group.visible = Math.hypot(dx, dz) < viewRadius;
     }
     let nearest: Desk | null = null;
     let nearestDist = 3;
@@ -197,8 +197,9 @@ export class OfficeRooms {
         new THREE.BoxGeometry(0.7, 0.42, 0.06),
         new THREE.MeshBasicMaterial({ color: 0x141820 })
       );
-      screen.position.set(0, 1.12, -0.22);
-      screen.scale.set(1.08, 1.18, 1);
+      // Beside the bot and low enough that the face stays visible from the door.
+      screen.position.set(0.42, 0.8, -0.18);
+      screen.scale.set(0.72, 0.52, 1);
       const lamp = box(0.12, 0.18, 0.12, 0x222222, 0.46, 0.86, 0.1);
       station.add(screen, lamp);
       const plate = plateSprite();

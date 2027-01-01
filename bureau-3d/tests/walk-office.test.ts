@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { mapFlotteStatus, normalizeFlotteEtat, pollDelay } from '../src/flotte/etat';
 import { moveFromKeys, walkButtonsFromPad } from '../src/walk/input';
-import { ROOMS, nextRoomId, officeColliders, orderBotsForDesks, roomForPole, walkableFloors, insideAny } from '../src/walk/rooms';
+import { ROOMS, nextRoomId, officeColliders, orderBotsForDesks, roomForPole, spawnFacesDesks, walkableFloors, insideAny } from '../src/walk/rooms';
 import { readStandardGamepad } from '../src/components/GamepadInput';
 
 describe('flotte status mapping', () => {
@@ -92,6 +92,13 @@ describe('room config', () => {
     }
     expect(nextRoomId('command', 1)).toBe('main');
     expect(nextRoomId('command', -1)).toBe('generic');
+  });
+
+  it('spawns pole rooms on the visitor side, facing the desks', () => {
+    for (const room of ROOMS) {
+      if (room.desks.length === 0) continue;
+      expect(spawnFacesDesks(room)).toBe(true);
+    }
   });
 
   it('places known poles and leaves the command spawn on a walkable floor', () => {

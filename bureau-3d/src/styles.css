@@ -1312,6 +1312,22 @@ html, body {
   color: #f4f1ea;
 }
 
+.vr-button {
+  position: absolute;
+  right: 12px;
+  bottom: 88px;
+  z-index: 140;
+  border: 0;
+  border-radius: 999px;
+  padding: 8px 12px;
+  background: #1b2433;
+  color: #f4f1ea;
+}
+
+.vr-button.hidden {
+  display: none;
+}
+
 .room-menu button {
   border: 0;
   border-radius: 8px;

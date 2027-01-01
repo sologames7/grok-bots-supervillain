@@ -16,6 +16,9 @@ import { DISPLAY_SURFACES, SurfaceRegistry, mergeStaticMeshes, simplifyDeckMater
 import { demoGareBoard, demoGareSnapshot, paintGareBoard, type GareTextureBoard } from '@/command/gareTexture';
 import type { FleetSnapshot } from '../../stream/schema';
 import { OfficeRooms } from './OfficeRooms';
+import { DeckProjects } from './DeckProjects';
+import { WalkXR } from './WalkXR';
+import { finishedSince } from '@/flotte/etat';
 import { officeColliders, orderBotsForDesks, roomById, nextRoomId, walkableFloors, roomForPole } from '@/walk/rooms';
 import type { FlotteEtat, FlotteStatus } from '@/flotte/etat';
 
@@ -60,6 +63,9 @@ export class SceneManager {
   private gareSignature = '';
   private commandRoot: THREE.Object3D | null = null;
   private office = new OfficeRooms();
+  private projects = new DeckProjects();
+  private walkXr: WalkXR | null = null;
+  private xrActive = false;
   private walkLights = new THREE.Group();
   private flotte: FlotteEtat | null = null;
   private walkRoom = 'command';
@@ -159,6 +165,12 @@ export class SceneManager {
     this.ship = new ShipDeck();
     this.scene.add(this.ship.group);
     this.scene.add(this.office.group);
+    this.scene.add(this.projects.group);
+    this.scene.add(this.camera);
+    this.renderer.xr.enabled = true;
+    this.walkXr = new WalkXR(this.renderer, this.scene, this.camera, this.walk);
+    this.walkXr.onInteract = () => this.interactNearby();
+    this.walkXr.onSession = (active) => this.setXrActive(active);
     void this.loadCommandDeck();
     this.walk.setColliders([...this.ship.walkColliders(), ...officeColliders()]);
     this.walk.setFloors(walkableFloors());
@@ -174,7 +186,7 @@ export class SceneManager {
     this.setupLighting();
     this.setupEventListeners();
     this.frameDefaultCamera();
-    this.animate();
+    this.renderer.setAnimationLoop(this.animate);
   }
 
   private frameDefaultCamera(): void {
@@ -405,8 +417,6 @@ export class SceneManager {
   }
 
   private animate = (): void => {
-    this.animationId = requestAnimationFrame(this.animate);
-
     const dt = Math.min(this.clock.getDelta(), 0.05);
     const time = this.clock.elapsedTime;
 
@@ -429,9 +439,13 @@ export class SceneManager {
     this.miis.forEach((mii) => {
       mii.animate(time, dt);
     });
-    this.advanceSpawns();
+    if (this.cameraMode === 'walk') this.placeWalkPosts();
+    else this.advanceSpawns();
     if (this.view === 'ship') this.ship.animate(time);
-    this.office.update(time, this.camera.position);
+    const eye = this.xrActive ? this.walkXrEye() : this.camera.getWorldPosition(new THREE.Vector3());
+    this.office.update(time, eye, this.xrActive ? 12 : 28);
+    this.projects.update(eye);
+    this.walkXr?.update();
     this.updateTaskPlates();
     this.updateDeckCulling();
     this.frameListeners.forEach((listener) => listener(time, dt));
@@ -793,7 +807,7 @@ export class SceneManager {
     const root = this.commandRoot;
     if (!root) return;
     const [, deckY, deckZ] = commandDeckPosition();
-    const camera = this.camera.position;
+    const camera = this.camera.getWorldPosition(new THREE.Vector3());
     const inside = Math.abs(camera.x) < 7.4 && camera.z > 9.2 && camera.z < 19.8 && camera.y < deckY + 3.4;
     const far = camera.distanceTo(new THREE.Vector3(0, deckY + 1.2, deckZ)) > 40;
     root.traverse((child) => {
@@ -915,6 +929,7 @@ export class SceneManager {
     const leavingWalk = this.cameraMode === 'walk';
     if (leavingWalk) {
       this.walk.leave();
+      this.walkXr?.setWalkVisible(false);
       this.ship.setWalkLabels(true);
       this.walkLights.visible = false;
       this.setBowVisible(true);
@@ -940,6 +955,7 @@ export class SceneManager {
       this.walkLights.visible = true;
       this.setBowVisible(false);
       this.walk.enter(2.3, 8.1, 0);
+      this.walkXr?.setWalkVisible(true);
       this.placeWalkPosts();
     } else {
       this.freeFly.enabled = false;
@@ -1202,6 +1218,7 @@ export class SceneManager {
     if (this.cameraMode !== 'walk') this.setCameraMode('walk');
     this.walkRoom = room.id;
     this.walk.enter(room.spawn.x, room.spawn.z, room.spawn.yaw);
+    this.placeWalkPosts();
     this.setRoomMenu(false);
   }
 
@@ -1216,9 +1233,29 @@ export class SceneManager {
   }
 
   applyFlotte(etat: FlotteEtat): void {
+    const risen = finishedSince(this.flotte, etat);
     this.flotte = etat;
     this.office.applyFleet(etat.bots);
+    this.projects.apply(etat.projets_en_cours, etat.projets_termines, risen);
     if (this.cameraMode === 'walk') this.placeWalkPosts();
+  }
+
+  private setXrActive(active: boolean): void {
+    this.xrActive = active;
+    this.walk.setXrPresenting(active);
+    const mobile = Math.min(window.innerWidth, window.innerHeight) < 500;
+    this.renderer.setPixelRatio(active ? 1 : Math.min(window.devicePixelRatio, mobile ? 1.5 : 1.75));
+    if (active) this.renderer.xr.setFramebufferScaleFactor(0.72);
+    if (!active) {
+      this.walkXr?.resetRig();
+      const pose = this.walk.pose();
+      this.camera.position.set(pose.x, 2.08, pose.z);
+    }
+  }
+
+  private walkXrEye(): THREE.Vector3 {
+    const pose = this.walk.pose();
+    return new THREE.Vector3(pose.x, 2.08, pose.z);
   }
 
   private placeWalkPosts(): void {
@@ -1238,6 +1275,7 @@ export class SceneManager {
       mii.visible = true;
       const outward = post.x < 0 ? -0.55 : 0.55;
       mii.position.set(post.x + outward, 0.54, post.z);
+      // Face the door: local +Z is the face, and the visitor stands on the door side.
       mii.rotation.y = post.x < 0 ? Math.PI / 2 : -Math.PI / 2;
       mii.setAnimationState(posture(bot.status));
     }
@@ -1289,6 +1327,7 @@ export class SceneManager {
   }
 
   dispose(): void {
+    this.renderer.setAnimationLoop(null);
     cancelAnimationFrame(this.animationId);
     this.cancelCameraAnimation();
     this.clearPendingClick();

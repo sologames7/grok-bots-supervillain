@@ -78,29 +78,41 @@ export const ROOMS: RoomConfig[] = [
   },
   {
     ...room('machines', 'Machines', -10.2, -18.4, 3.8, 1.15, Math.PI / 2, poleDesks(-1, -18.4)),
-    spawn: { x: -7.1, z: -18.4, yaw: Math.PI / 2 },
+    spawn: { x: -6.55, z: -18.4, yaw: Math.PI / 2 },
   },
   {
     ...room('creation', 'Création', -10.2, -16.0, 3.8, 1.15, Math.PI / 2, poleDesks(-1, -16.0)),
-    spawn: { x: -7.1, z: -16.0, yaw: Math.PI / 2 },
+    spawn: { x: -6.55, z: -16.0, yaw: Math.PI / 2 },
   },
   {
     ...room('admin', 'Administration', -10.2, -13.6, 3.8, 1.15, Math.PI / 2, poleDesks(-1, -13.6)),
-    spawn: { x: -7.1, z: -13.6, yaw: Math.PI / 2 },
+    spawn: { x: -6.55, z: -13.6, yaw: Math.PI / 2 },
   },
   {
     ...room('vision', 'Vision / CEO', 10.2, -18.4, 3.8, 1.15, -Math.PI / 2, poleDesks(1, -18.4)),
-    spawn: { x: 7.1, z: -18.4, yaw: -Math.PI / 2 },
+    spawn: { x: 6.55, z: -18.4, yaw: -Math.PI / 2 },
   },
   {
     ...room('sante', 'Santé', 10.2, -16.0, 3.8, 1.15, -Math.PI / 2, poleDesks(1, -16.0)),
-    spawn: { x: 7.1, z: -16.0, yaw: -Math.PI / 2 },
+    spawn: { x: 6.55, z: -16.0, yaw: -Math.PI / 2 },
   },
   {
     ...room('generic', 'Salle commune', 10.2, -13.6, 3.8, 1.15, -Math.PI / 2, poleDesks(1, -13.6)),
-    spawn: { x: 7.1, z: -13.6, yaw: -Math.PI / 2 },
+    spawn: { x: 6.55, z: -13.6, yaw: -Math.PI / 2 },
   },
 ];
+
+/** True when the spawn stands on the door side of every desk and looks toward them. */
+export function spawnFacesDesks(room: RoomConfig): boolean {
+  if (room.desks.length === 0) return true;
+  const lookX = -Math.sin(room.spawn.yaw);
+  const nearest = room.desks.reduce((best, desk) => (
+    Math.abs(desk.x - room.spawn.x) < Math.abs(best.x - room.spawn.x) ? desk : best
+  ));
+  const towardDesks = Math.sign(nearest.x - room.spawn.x) || 1;
+  const onVisitorSide = room.desks.every((desk) => Math.sign(desk.x - room.spawn.x) === towardDesks);
+  return onVisitorSide && Math.sign(lookX) === towardDesks;
+}
 
 export function roomById(id: string): RoomConfig | undefined {
   return ROOMS.find((entry) => entry.id === id);
