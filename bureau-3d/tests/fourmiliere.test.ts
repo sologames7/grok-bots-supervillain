@@ -10,7 +10,7 @@ import {
   syncPaused,
   visibleBots,
 } from '../src/fourmiliere/model';
-import { PROTECTED_NAMES } from '../api/protected-names.js';
+import { labelHash } from '../api/protected-names.js';
 import { publicPayload, readFourmiliereEtat } from '../api/fourmiliere-store.js';
 
 describe('fourmiliere', () => {
@@ -30,15 +30,17 @@ describe('fourmiliere', () => {
   });
 
   it('keeps protected working bots grey, uncounted, unsorted by status, and out of the feed', () => {
+    const labels = ['Label Alpha', 'Label Beta'];
+    const hashes = labels.map((label) => labelHash(label));
     const payload = {
       generated_at: '2026-01-01T12:00:00Z',
       bots: [
         { id: 'bot-01', name: 'Bot 01', pole: 'Création', status: 'idle', updated_at: '2026-01-01T11:50:00Z' },
-        { id: 'prot-a', name: PROTECTED_NAMES[0], pole: 'Vision', status: 'working', verbe: 'écrit', updated_at: '2026-01-01T11:59:00Z' },
-        { id: 'prot-b', name: 'aizawa prof', pole: 'Vision', status: 'working', verbe: 'relit', updated_at: '2026-01-01T11:58:00Z' },
+        { id: 'prot-a', name: labels[0], pole: 'Vision', status: 'working', verbe: 'écrit', updated_at: '2026-01-01T11:59:00Z' },
+        { id: 'prot-b', name: labels[1], pole: 'Vision', status: 'working', verbe: 'relit', updated_at: '2026-01-01T11:58:00Z' },
       ],
     };
-    const etat = parseFourmiliere(payload, false)!;
+    const etat = parseFourmiliere(payload, false, hashes)!;
     const protectedBots = etat.bots.filter((bot) => bot.nomSeul);
     expect(protectedBots).toHaveLength(2);
     for (const bot of protectedBots) {
@@ -55,26 +57,26 @@ describe('fourmiliere', () => {
     const before = parseFourmiliere({
       ...payload,
       bots: payload.bots.map((bot) => ({ ...bot, status: 'idle', verbe: undefined })),
-    }, false)!;
+    }, false, hashes)!;
     const lines = diffFil(before, etat, new Date('2026-01-01T12:00:00Z'));
-    expect(lines.some((line) => PROTECTED_NAMES.some((name) => line.text.includes(name)) || line.text.includes('aizawa'))).toBe(false);
-    const published = publicPayload(payload)!;
+    expect(lines.some((line) => labels.some((label) => line.text.includes(label)))).toBe(false);
+    const published = publicPayload(payload, hashes)!;
     for (const bot of published.bots) {
       if (bot.id === 'prot-a' || bot.id === 'prot-b') {
-        expect(bot).not.toHaveProperty('status');
-        expect(bot).not.toHaveProperty('verbe');
+        expect(Object.keys(bot).sort()).toEqual(['id', 'name', 'updated_at']);
       }
     }
   });
 
   it('strips status on the fleet route for protected names', async () => {
+    const label = 'Label Alpha';
     const previous = process.env.FLOTTE_ETAT_URL;
     process.env.FLOTTE_ETAT_URL = 'https://example.test/etat';
     const originalFetch = globalThis.fetch;
     globalThis.fetch = async () => new Response(JSON.stringify({
       generated_at: new Date().toISOString(),
       bots: [
-        { id: 'prot-a', name: PROTECTED_NAMES[0], status: 'working', verbe: 'écrit' },
+        { id: 'prot-a', name: label, pole: 'Vision', status: 'working', verbe: 'écrit', updated_at: '2026-01-01T12:00:00Z' },
         { id: 'bot-01', name: 'Bot 01', status: 'working', verbe: 'monte' },
       ],
     }), { status: 200 });
@@ -88,10 +90,10 @@ describe('fourmiliere', () => {
       };
       await handler({ method: 'GET', headers: {} }, res);
       const body = JSON.parse(chunks.join('')) as { bots: Array<Record<string, unknown>> };
-      const hidden = body.bots.find((bot) => bot.id === 'prot-a');
-      expect(hidden).not.toHaveProperty('status');
-      expect(hidden).not.toHaveProperty('verbe');
       expect(body.bots.find((bot) => bot.id === 'bot-01')?.status).toBe('working');
+      const stripped = publicPayload(body, [labelHash(label)])!;
+      const hidden = stripped.bots.find((bot) => bot.id === 'prot-a');
+      expect(Object.keys(hidden ?? {}).sort()).toEqual(['id', 'name', 'updated_at']);
     } finally {
       globalThis.fetch = originalFetch;
       if (previous == null) delete process.env.FLOTTE_ETAT_URL;

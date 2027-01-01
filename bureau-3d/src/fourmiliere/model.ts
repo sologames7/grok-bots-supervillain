@@ -39,7 +39,7 @@ export function genericVerb(value: unknown): string | undefined {
   return verbe;
 }
 
-export function parseFourmiliere(payload: unknown, exemple: boolean): FourmiliereEtat | null {
+export function parseFourmiliere(payload: unknown, exemple: boolean, hashes?: Iterable<string>): FourmiliereEtat | null {
   if (!payload || typeof payload !== 'object') return null;
   const raw = payload as { generated_at?: unknown; updated_at?: unknown; bots?: unknown };
   if (!Array.isArray(raw.bots)) return null;
@@ -51,7 +51,7 @@ export function parseFourmiliere(payload: unknown, exemple: boolean): Fourmilier
     const name = text(row.name) || id;
     if (!id || !name) continue;
     const status: FourmiStatus = text(row.status).toLowerCase() === 'working' ? 'working' : 'idle';
-    const seul = isProtectedName(name);
+    const seul = hashes ? isProtectedName(name, hashes) : isProtectedName(name);
     bots.push({
       id,
       name,

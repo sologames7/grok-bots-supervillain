@@ -21,19 +21,18 @@ function genericVerb(value) {
 }
 
 /** Drop verbs for the two name-only labels, and drop anything that is not a short verb. */
-export function publicPayload(payload) {
+export function publicPayload(payload, hashes) {
   if (!payload || typeof payload !== 'object' || !Array.isArray(payload.bots)) return null;
   return {
     ...payload,
     bots: payload.bots.map((bot) => {
       if (!bot || typeof bot !== 'object') return bot;
-      const nomSeul = isProtectedName(bot.name || '');
-      const next = { ...bot };
+      const nomSeul = hashes ? isProtectedName(bot.name || '', hashes) : isProtectedName(bot.name || '');
       if (nomSeul) {
-        delete next.status;
-        delete next.verbe;
+        return { id: bot.id, name: bot.name, updated_at: bot.updated_at };
       }
-      else if (next.verbe != null) next.verbe = genericVerb(next.verbe);
+      const next = { ...bot };
+      if (next.verbe != null) next.verbe = genericVerb(next.verbe);
       delete next.task;
       delete next.currentTask;
       delete next.thought;
