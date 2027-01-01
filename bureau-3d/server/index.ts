@@ -1130,6 +1130,22 @@ const server = http.createServer(async (req, res) => {
         return;
       }
     }
+
+    if (rawPath === '/secours' || rawPath === '/secours/') {
+      const secoursPath = resolveSafeDistPath('/secours.html');
+      if (secoursPath && fs.existsSync(secoursPath) && fs.statSync(secoursPath).isFile()) {
+        serveStaticFile(res, secoursPath);
+        return;
+      }
+    }
+
+    if (rawPath === '/ecrans' || rawPath === '/ecrans/') {
+      const indexPath = resolveSafeDistPath('/index.html');
+      if (indexPath && fs.existsSync(indexPath) && fs.statSync(indexPath).isFile()) {
+        serveStaticFile(res, indexPath);
+        return;
+      }
+    }
   }
 
   res.writeHead(404, { ...corsHeaders, 'Content-Type': 'application/json' });

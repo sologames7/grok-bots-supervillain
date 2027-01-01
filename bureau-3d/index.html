@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="fr">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -14,9 +14,160 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <style>
+      #boot-log {
+        position: fixed;
+        left: 12px;
+        right: 12px;
+        bottom: 12px;
+        z-index: 40;
+        padding: 8px 10px;
+        border-radius: 8px;
+        background: rgba(16, 20, 28, 0.92);
+        color: #f4f1ea;
+        font: 600 13px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        pointer-events: none;
+      }
+      #boot-log[hidden],
+      #boot-fallback[hidden] { display: none; }
+      #boot-fallback {
+        position: fixed;
+        inset: 0;
+        z-index: 50;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 12px;
+        padding: 28px 22px;
+        background: #10141c;
+        color: #f4f1ea;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+      #boot-fallback .boot-fallback-title { margin: 0; font-size: 1.4rem; font-weight: 700; }
+      #boot-fallback p { margin: 0; color: #e4dfd4; }
+      #boot-fallback .boot-fallback-detail { color: #f0c36a; font-size: 0.92rem; }
+      #boot-fallback .boot-fallback-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
+      #boot-fallback a,
+      #boot-fallback button {
+        appearance: none;
+        border: 0;
+        border-radius: 10px;
+        padding: 12px 14px;
+        font: 700 15px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        text-decoration: none;
+      }
+      #boot-fallback a { background: #f0c36a; color: #10141c; }
+      #boot-fallback button { background: #2a3140; color: #f4f1ea; }
+      #viewer.viewer-failed { visibility: hidden; }
+    </style>
   </head>
   <body>
+    <div id="boot-log">Chargement 0%</div>
+    <div id="boot-fallback" hidden>
+      <p class="boot-fallback-title">Affichage 3D indisponible</p>
+      <p class="boot-fallback-text">La vue 3D n’a rien affiché.</p>
+      <p class="boot-fallback-detail"></p>
+      <div class="boot-fallback-actions">
+        <a href="/secours">Ouvrir la page de secours</a>
+        <button type="button" id="boot-retry">Réessayer</button>
+      </div>
+    </div>
     <div id="app"></div>
+    <script>
+      (function () {
+        var boot = {
+          started: Date.now(),
+          rendered: false,
+          error: null,
+          webglFailed: false,
+          contextLost: false,
+          percent: 0,
+        };
+        window.__bureauBoot = boot;
+
+        function logLine() {
+          var node = document.getElementById('boot-log');
+          if (!node) return;
+          if (boot.rendered && !boot.error) {
+            node.hidden = true;
+            return;
+          }
+          node.hidden = false;
+          node.textContent = boot.error
+            ? 'Chargement ' + boot.percent + '% · ' + boot.error
+            : 'Chargement ' + boot.percent + '%';
+        }
+
+        function showFallback(message, detail) {
+          var panel = document.getElementById('boot-fallback');
+          if (!panel) return;
+          var text = panel.querySelector('.boot-fallback-text');
+          var extra = panel.querySelector('.boot-fallback-detail');
+          if (text) text.textContent = message;
+          if (extra) extra.textContent = detail || boot.error || '';
+          panel.hidden = false;
+          var viewer = document.getElementById('viewer');
+          if (viewer) viewer.classList.add('viewer-failed');
+          logLine();
+        }
+
+        window.__bureauBootProgress = function (percent, error) {
+          boot.percent = Math.max(0, Math.min(100, Math.round(percent)));
+          if (error) boot.error = error;
+          logLine();
+        };
+        window.__bureauMarkRendered = function () {
+          if (boot.rendered) return;
+          var canvas = document.querySelector('#viewer canvas');
+          if (!canvas || canvas.clientHeight < 2) return;
+          boot.rendered = true;
+          boot.percent = 100;
+          logLine();
+        };
+        window.__bureauBootFail = function (reason, detail) {
+          if (reason === 'webgl') boot.webglFailed = true;
+          if (reason === 'context-lost') boot.contextLost = true;
+          var message = 'La vue 3D n’a rien affiché.';
+          if (reason === 'webgl') message = 'La vue 3D ne peut pas démarrer sur cet appareil.';
+          if (reason === 'context-lost') message = 'La vue 3D s’est interrompue.';
+          if (reason === 'boot-error') message = 'Le bureau 3D n’a pas pu démarrer.';
+          if (reason === 'flat-canvas') message = 'La vue 3D est restée sans hauteur.';
+          if (detail) boot.error = detail;
+          showFallback(message, detail);
+        };
+
+        window.addEventListener('error', function (event) {
+          boot.error = event.message || 'Erreur de démarrage';
+          logLine();
+          if (!boot.rendered) window.__bureauBootFail('boot-error', boot.error);
+        });
+        window.addEventListener('unhandledrejection', function (event) {
+          var reason = event.reason;
+          boot.error = reason && reason.message ? reason.message : String(reason || 'Erreur de démarrage');
+          logLine();
+          if (!boot.rendered) window.__bureauBootFail('boot-error', boot.error);
+        });
+        document.getElementById('boot-retry').addEventListener('click', function () {
+          window.location.reload();
+        });
+
+        window.setTimeout(function () {
+          if (boot.webglFailed || boot.contextLost) return;
+          var canvas = document.querySelector('#viewer canvas');
+          var height = canvas ? canvas.clientHeight : 0;
+          if (boot.rendered && height >= 2) return;
+          if (!canvas) window.__bureauBootFail('boot-error', boot.error || 'Le script du bureau n’a pas démarré.');
+          else if (!boot.rendered) window.__bureauBootFail('no-frame', boot.error);
+          else window.__bureauBootFail('flat-canvas', boot.error);
+        }, 4000);
+
+        document.addEventListener('webglcontextlost', function (event) {
+          event.preventDefault();
+          boot.contextLost = true;
+          window.__bureauBootFail('context-lost');
+        }, true);
+      })();
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

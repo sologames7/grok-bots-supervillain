@@ -5,7 +5,11 @@
   "installCommand": "npm install",
   "rewrites": [
     { "source": "/gare", "destination": "/gare.html" },
-    { "source": "/gare/", "destination": "/gare.html" }
+    { "source": "/gare/", "destination": "/gare.html" },
+    { "source": "/secours", "destination": "/secours.html" },
+    { "source": "/secours/", "destination": "/secours.html" },
+    { "source": "/ecrans", "destination": "/index.html" },
+    { "source": "/ecrans/", "destination": "/index.html" }
   ],
   "headers": [
     {

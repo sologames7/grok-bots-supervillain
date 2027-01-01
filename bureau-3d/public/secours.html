@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#10141c" />
+    <title>Secours — bureau</title>
+    <style>
+      :root { color-scheme: dark; }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: #10141c;
+        color: #f4f1ea;
+        line-height: 1.45;
+      }
+      main { max-width: 40rem; margin: 0 auto; padding: 1.25rem 1rem 2.5rem; }
+      h1 { font-size: 1.45rem; margin: 0 0 0.4rem; }
+      p { margin: 0 0 1rem; color: #d5d0c6; }
+      .badge {
+        display: inline-block;
+        margin-bottom: 0.8rem;
+        padding: 0.15rem 0.5rem;
+        border-radius: 999px;
+        background: #3a2a12;
+        color: #f0c36a;
+        font-size: 0.78rem;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+      }
+      .badge[hidden] { display: none; }
+      nav { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.2rem; }
+      nav a {
+        color: #10141c;
+        background: #f0c36a;
+        text-decoration: none;
+        font-weight: 700;
+        padding: 0.55rem 0.75rem;
+        border-radius: 0.6rem;
+      }
+      ul { list-style: none; margin: 0; padding: 0; }
+      li {
+        display: flex;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 0.75rem 0.8rem;
+        border-bottom: 1px solid #2a3140;
+      }
+      .name { font-weight: 650; }
+      .meta { color: #c8c2b6; font-size: 0.92rem; }
+      .status { font-weight: 700; white-space: nowrap; }
+      .working { color: #7ddea0; }
+      .idle { color: #8eb7ff; }
+      .blocked { color: #ff8d8d; }
+      .waiting_owner { color: #f0c36a; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Secours</h1>
+      <p>Liste des bots, sans vue 3D. La page reste lisible si le bureau ne s’affiche pas.</p>
+      <div id="exemple" class="badge">EXEMPLE</div>
+      <nav>
+        <a href="/">Bureau</a>
+        <a href="/?walk=1">Marche</a>
+        <a href="/gare">Gare</a>
+        <a href="/ecrans">Écrans</a>
+      </nav>
+      <ul id="bots">
+        <li><div><div class="name">Bot 01</div><div class="meta">Création</div></div><div class="status working">En cours</div></li>
+        <li><div><div class="name">Bot 02</div><div class="meta">Création</div></div><div class="status idle">Au repos</div></li>
+        <li><div><div class="name">Bot 03</div><div class="meta">Vision</div></div><div class="status waiting_owner">En attente</div></li>
+        <li><div><div class="name">Bot 04</div><div class="meta">Machines</div></div><div class="status blocked">Bloqué</div></li>
+      </ul>
+    </main>
+    <script>
+      const LABELS = {
+        working: 'En cours',
+        idle: 'Au repos',
+        blocked: 'Bloqué',
+        waiting_owner: 'En attente',
+      };
+      const EXAMPLE = [
+        { name: 'Bot 01', pole: 'Création', status: 'working' },
+        { name: 'Bot 02', pole: 'Création', status: 'idle' },
+        { name: 'Bot 03', pole: 'Vision', status: 'waiting_owner' },
+        { name: 'Bot 04', pole: 'Machines', status: 'blocked' },
+      ];
+
+      function mapStatus(value) {
+        const status = String(value || '').toLowerCase();
+        if (status === 'working' || status === 'active' || status === 'busy' || status === 'running') return 'working';
+        if (status === 'blocked' || status === 'error' || status === 'failed') return 'blocked';
+        if (status === 'waiting_owner' || status === 'awaiting_owner' || status === 'waiting') return 'waiting_owner';
+        return 'idle';
+      }
+
+      function readBots(payload) {
+        const list = payload && (payload.bots || payload.agents);
+        if (!Array.isArray(list) || list.length === 0) return null;
+        return list.map(function (bot) {
+          return {
+            name: bot.name || bot.label || bot.id || 'Bot',
+            pole: bot.pole || bot.room || '',
+            status: mapStatus(bot.status),
+          };
+        });
+      }
+
+      function paint(bots, example) {
+        document.getElementById('exemple').hidden = !example;
+        const root = document.getElementById('bots');
+        root.innerHTML = '';
+        bots.forEach(function (bot) {
+          const item = document.createElement('li');
+          const left = document.createElement('div');
+          const name = document.createElement('div');
+          name.className = 'name';
+          name.textContent = bot.name;
+          const meta = document.createElement('div');
+          meta.className = 'meta';
+          meta.textContent = bot.pole || '';
+          left.append(name, meta);
+          const status = document.createElement('div');
+          status.className = 'status ' + bot.status;
+          status.textContent = LABELS[bot.status] || bot.status;
+          item.append(left, status);
+          root.appendChild(item);
+        });
+      }
+
+      async function load() {
+        const sources = ['/api/flotte/etat', '/api/fleet/snapshot', '/api/fleet', '/data/fleet.example.json'];
+        for (let i = 0; i < sources.length; i += 1) {
+          try {
+            const response = await fetch(sources[i], { cache: 'no-store' });
+            if (!response.ok) continue;
+            const bots = readBots(await response.json());
+            if (bots) {
+              paint(bots, sources[i].indexOf('example') !== -1);
+              return;
+            }
+          } catch (error) {
+            // The next source is the fallback.
+          }
+        }
+        paint(EXAMPLE, true);
+      }
+
+      load();
+    </script>
+  </body>
+</html>

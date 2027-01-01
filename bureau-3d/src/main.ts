@@ -28,7 +28,12 @@ import { exampleFlotteEtat, exampleProjets, normalizeFlotteEtat, pollDelay, type
 import { ROOMS } from './walk/rooms';
 import './styles.css';
 
+function bootProgress(percent: number, error?: string | null): void {
+  window.__bureauBootProgress?.(percent, error);
+}
+
 async function main(): Promise<void> {
+  bootProgress(8);
   const app = document.getElementById('app');
   if (!app) throw new Error('App container not found');
 
@@ -48,7 +53,16 @@ async function main(): Promise<void> {
   rightPanel.className = 'right-panel';
   uiContainer.appendChild(rightPanel);
 
-  const scene = new SceneManager(viewerContainer);
+  let scene: SceneManager;
+  try {
+    scene = new SceneManager(viewerContainer);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'WebGL indisponible';
+    bootProgress(8, message);
+    window.__bureauBootFail?.('webgl', message);
+    return;
+  }
+  bootProgress(35);
   (window as unknown as { __walkPose?: () => { x: number; z: number; yaw: number } }).__walkPose = () => scene.getWalkPose();
   const fleet = createFleetStore();
   let selectedCrewId: string | null = null;
@@ -318,6 +332,7 @@ async function main(): Promise<void> {
     }
   }
 
+  bootProgress(55);
   try {
     await scene.loadGLB(getModelUrl());
     console.log('Model loaded from API');
@@ -327,9 +342,12 @@ async function main(): Promise<void> {
       await scene.loadGLB(getFallbackModelUrl());
       console.log('Fallback model loaded');
     } catch (error) {
+      const message = error instanceof Error ? error.message : 'Modèle indisponible';
       console.error('Failed to load any model:', error);
+      bootProgress(70, message);
     }
   }
+  bootProgress(78);
 
   const toggleableNodes = scene.getToggleableNodes();
   visibilityPanel = createVisibilityPanel(leftPanel, toggleableNodes, (name, visible) => {
@@ -344,9 +362,10 @@ async function main(): Promise<void> {
   updateUI();
   const params = new URLSearchParams(window.location.search);
   const deckQuery = params.get('deck');
-  if (deckQuery === '1' || deckQuery === 'screen') {
+  const screensPath = window.location.pathname.replace(/\/+$/, '') === '/ecrans';
+  if (deckQuery === '1' || deckQuery === 'screen' || screensPath) {
     window.setTimeout(() => {
-      if (deckQuery === 'screen') scene.focusRenderRoom();
+      if (deckQuery === 'screen' || screensPath) scene.focusRenderRoom();
       else scene.focusCommandDeck();
     }, 1200);
   }
@@ -460,6 +479,12 @@ async function main(): Promise<void> {
     window.setTimeout(openWalk, 1200);
     window.setTimeout(openWalk, 2400);
   }
+  bootProgress(100);
 }
 
-main().catch(console.error);
+main().catch((error) => {
+  const message = error instanceof Error ? error.message : 'Démarrage interrompu';
+  bootProgress(window.__bureauBoot?.percent ?? 0, message);
+  window.__bureauBootFail?.('boot-error', message);
+  console.error(error);
+});

@@ -21,6 +21,7 @@ import { WalkXR } from './WalkXR';
 import { finishedSince } from '@/flotte/etat';
 import { officeColliders, orderBotsForDesks, roomById, nextRoomId, walkableFloors, roomForPole } from '@/walk/rooms';
 import type { FlotteEtat, FlotteStatus } from '@/flotte/etat';
+import { viewSize } from '@/boot/fallback';
 
 function posture(status: FlotteStatus): 'active' | 'idle' | 'blocked' {
   if (status === 'working') return 'active';
@@ -90,6 +91,9 @@ export class SceneManager {
   private onNodeDoubleClick: ((id: string) => void) | null = null;
   private onAgentMove: ((id: string, position: [number, number, number]) => void) | null = null;
   private animationId: number = 0;
+  private resizeObserver: ResizeObserver | null = null;
+  private sizedWidth = 0;
+  private sizedHeight = 0;
   private cameraAnimId: number = 0;
   private spawns = new Map<string, { started: number; from: THREE.Vector3; to: THREE.Vector3 }>();
   private settledSpawns = new Set<string>();
@@ -109,9 +113,10 @@ export class SceneManager {
     this.scene.fog = new THREE.Fog(0x070b12, 42, 96);
     this.floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
+    const startSize = viewSize(container.clientWidth, container.clientHeight, window.innerWidth, window.innerHeight);
     this.camera = new THREE.PerspectiveCamera(
       50,
-      container.clientWidth / container.clientHeight,
+      startSize.width / startSize.height,
       0.1,
       1000
     );
@@ -119,7 +124,9 @@ export class SceneManager {
 
     const coarse = Math.min(window.innerWidth, window.innerHeight) < 500;
     this.renderer = new THREE.WebGLRenderer({ antialias: !coarse, preserveDrawingBuffer: true });
-    this.renderer.setSize(container.clientWidth, container.clientHeight);
+    this.renderer.setSize(startSize.width, startSize.height);
+    this.sizedWidth = startSize.width;
+    this.sizedHeight = startSize.height;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -186,6 +193,9 @@ export class SceneManager {
     this.setupLighting();
     this.setupEventListeners();
     this.frameDefaultCamera();
+    this.handleResize();
+    requestAnimationFrame(() => this.handleResize());
+    window.setTimeout(() => this.handleResize(), 300);
     this.renderer.setAnimationLoop(this.animate);
   }
 
@@ -266,6 +276,10 @@ export class SceneManager {
 
   private setupEventListeners(): void {
     window.addEventListener('resize', this.handleResize);
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(() => this.handleResize());
+      this.resizeObserver.observe(this.container);
+    }
     this.renderer.domElement.addEventListener('pointerdown', this.handlePointerDown);
     this.renderer.domElement.addEventListener('pointermove', this.handlePointerMove);
     this.renderer.domElement.addEventListener('pointerup', this.handlePointerUp);
@@ -273,12 +287,14 @@ export class SceneManager {
   }
 
   private handleResize = (): void => {
-    const width = this.container.clientWidth;
-    const height = this.container.clientHeight;
-    this.camera.aspect = width / height;
+    const size = viewSize(this.container.clientWidth, this.container.clientHeight, window.innerWidth, window.innerHeight);
+    if (size.width === this.sizedWidth && size.height === this.sizedHeight) return;
+    this.sizedWidth = size.width;
+    this.sizedHeight = size.height;
+    this.camera.aspect = size.width / size.height;
     this.syncWalkFov();
     this.camera.updateProjectionMatrix();
-    this.renderer.setSize(width, height);
+    this.renderer.setSize(size.width, size.height);
     if (this.cinematic) this.advanceCinematic(0);
     else if (!this.userMovedCamera && this.cameraMode !== 'walk') this.frameDefaultCamera();
   };
@@ -451,6 +467,7 @@ export class SceneManager {
     this.frameListeners.forEach((listener) => listener(time, dt));
 
     this.renderer.render(this.scene, this.camera);
+    window.__bureauMarkRendered?.();
   };
 
   async loadGLB(url: string): Promise<void> {
@@ -1332,6 +1349,7 @@ export class SceneManager {
     this.cancelCameraAnimation();
     this.clearPendingClick();
     window.removeEventListener('resize', this.handleResize);
+    this.resizeObserver?.disconnect();
     this.renderer.domElement.removeEventListener('pointerdown', this.handlePointerDown);
     this.renderer.domElement.removeEventListener('pointermove', this.handlePointerMove);
     this.renderer.domElement.removeEventListener('pointerup', this.handlePointerUp);

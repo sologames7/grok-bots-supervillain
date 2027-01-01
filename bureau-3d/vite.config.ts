@@ -16,6 +16,19 @@ export default defineConfig({
       },
     },
   },
+  plugins: [
+    {
+      name: 'bureau-routes',
+      configureServer(server) {
+        server.middlewares.use((req, _res, next) => {
+          const path = (req.url || '').split('?')[0];
+          if (path === '/secours' || path === '/secours/') req.url = '/secours.html';
+          if (path === '/ecrans' || path === '/ecrans/') req.url = '/index.html';
+          next();
+        });
+      },
+    },
+  ],
   build: {
     outDir: 'dist',
     sourcemap: true,
