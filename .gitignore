@@ -3,6 +3,7 @@ local-data/
 /data/
 personal/
 *.local.*
+*.prive.json
 fleet.live.json
 **/fleet.live.json
 .env

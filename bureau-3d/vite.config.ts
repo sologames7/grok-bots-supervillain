@@ -24,6 +24,7 @@ export default defineConfig({
           const path = (req.url || '').split('?')[0];
           if (path === '/secours' || path === '/secours/') req.url = '/secours.html';
           if (path === '/ecrans' || path === '/ecrans/') req.url = '/index.html';
+          if (path === '/carte' || path === '/carte/') req.url = '/carte.html';
           next();
         });
       },
@@ -36,6 +37,7 @@ export default defineConfig({
       input: {
         main: resolve(__dirname, 'index.html'),
         gare: resolve(__dirname, 'gare.html'),
+        carte: resolve(__dirname, 'carte.html'),
       },
       output: {
         manualChunks: {

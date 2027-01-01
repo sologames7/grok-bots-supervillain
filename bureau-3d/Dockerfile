@@ -20,6 +20,8 @@ RUN addgroup --system --gid 1001 nodejs && \
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/public ./public
 COPY --from=builder /app/server ./server
+COPY --from=builder /app/api ./api
+COPY --from=builder /app/src/carte/exemple.json ./src/carte/exemple.json
 COPY --from=builder /app/stream ./stream
 COPY --from=builder /app/cursor ./cursor
 COPY --from=builder /app/package.json ./

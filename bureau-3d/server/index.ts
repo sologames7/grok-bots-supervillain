@@ -9,6 +9,7 @@ import { createStreamHub, writeSnapshotResponse } from './stream.ts';
 import { handleConsoleRequest } from '../api/console-handler.js';
 import { ensureConsoleTable, setConsolePool } from '../api/console-store.js';
 import { ensureGareTable, handleGareBoardRequest, setGarePool } from '../api/gare-store.js';
+import { allowAttempt, publicCatalog, readProgress, verifyAnswer } from '../api/carte-store.js';
 
 const { Pool } = pg;
 
@@ -680,6 +681,58 @@ const server = http.createServer(async (req, res) => {
 
   const url = new URL(req.url || '/', `http://localhost:${PORT}`);
 
+  if (url.pathname === '/api/carte/enigmes' && req.method === 'GET') {
+    if (!(await canPatchAgent(req))) {
+      jsonError(res, 401, corsHeaders, 'Unauthorized');
+      return;
+    }
+    const identity = await getIdentity(req);
+    const userId = identity.verified ? identity.sub : 'token';
+    const catalog = await publicCatalog(userId);
+    res.writeHead(200, { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify(catalog));
+    return;
+  }
+
+  if (url.pathname === '/api/carte/progress' && req.method === 'GET') {
+    if (!(await canPatchAgent(req))) {
+      jsonError(res, 401, corsHeaders, 'Unauthorized');
+      return;
+    }
+    const identity = await getIdentity(req);
+    const userId = identity.verified ? identity.sub : 'token';
+    const solved = await readProgress(userId);
+    res.writeHead(200, { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify({ solved }));
+    return;
+  }
+
+  if ((url.pathname === '/api/carte/verifier' || url.pathname === '/api/carte/solve') && req.method === 'POST') {
+    if (!(await canPatchAgent(req))) {
+      jsonError(res, 401, corsHeaders, 'Unauthorized');
+      return;
+    }
+    let body: { id?: string; reponse?: string; answer?: string } = {};
+    try {
+      body = JSON.parse((await collectBody(req, 4 * 1024)).toString('utf8') || '{}');
+    } catch {
+      jsonError(res, 400, corsHeaders, 'Invalid answer');
+      return;
+    }
+    const identity = await getIdentity(req);
+    const userId = identity.verified ? identity.sub : 'token';
+    if (!allowAttempt(userId)) {
+      res.writeHead(429, { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ ok: false }));
+      return;
+    }
+    const answer = url.pathname === '/api/carte/verifier' ? body.reponse : (body.reponse ?? body.answer);
+    const result = await verifyAnswer(userId, String(body.id || ''), String(answer || ''));
+    res.writeHead(200, { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify({ ok: result.ok === true }));
+    return;
+  }
+
   if (url.pathname === '/api/gare/board') {
     let body: unknown = {};
     if (req.method === 'POST') {
@@ -1135,6 +1188,14 @@ const server = http.createServer(async (req, res) => {
       const secoursPath = resolveSafeDistPath('/secours.html');
       if (secoursPath && fs.existsSync(secoursPath) && fs.statSync(secoursPath).isFile()) {
         serveStaticFile(res, secoursPath);
+        return;
+      }
+    }
+
+    if (rawPath === '/carte' || rawPath === '/carte/') {
+      const cartePath = resolveSafeDistPath('/carte.html');
+      if (cartePath && fs.existsSync(cartePath) && fs.statSync(cartePath).isFile()) {
+        serveStaticFile(res, cartePath);
         return;
       }
     }

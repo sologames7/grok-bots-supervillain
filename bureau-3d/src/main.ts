@@ -33,6 +33,13 @@ function bootProgress(percent: number, error?: string | null): void {
 }
 
 async function main(): Promise<void> {
+  const bootParams = new URLSearchParams(window.location.search);
+  if (bootParams.get('carte') === '1') {
+    const next = new URL('/carte', window.location.origin);
+    if (bootParams.get('demo') === '1') next.searchParams.set('demo', '1');
+    window.location.replace(next.toString());
+    return;
+  }
   bootProgress(8);
   const app = document.getElementById('app');
   if (!app) throw new Error('App container not found');
