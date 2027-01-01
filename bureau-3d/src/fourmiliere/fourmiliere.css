@@ -10,7 +10,7 @@ h1 { margin: 0; font-size: 1.15rem; }
 .row { display: grid; grid-template-columns: 36px 1fr; gap: 10px; align-items: center; background: #2a2018; border-radius: 14px; padding: 10px; }
 .ant { width: 28px; height: 28px; }
 .ant.working { animation: pulse 1.6s ease-in-out infinite; }
-.ant.idle { filter: grayscale(1); opacity: 0.55; }
+.ant.idle, .ant.still { filter: grayscale(1); opacity: 0.55; }
 .name { font-weight: 700; }
 .detail { color: #d9c4a4; font-size: 0.9rem; }
 .fil { margin-top: 8px; background: #120e0a; border: 1px solid #6d5840; border-radius: 12px; padding: 10px; min-height: 7.5rem; max-height: 9.5rem; overflow: hidden; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.82rem; color: #f0c36a; }

@@ -10,7 +10,7 @@ import { handleConsoleRequest } from '../api/console-handler.js';
 import { ensureConsoleTable, setConsolePool } from '../api/console-store.js';
 import { ensureGareTable, handleGareBoardRequest, setGarePool } from '../api/gare-store.js';
 import { allowAttempt, publicCatalog, readProgress, verifyAnswer } from '../api/carte-store.js';
-import { readFourmiliereEtat } from '../api/fourmiliere-store.js';
+import { publicPayload, readFourmiliereEtat } from '../api/fourmiliere-store.js';
 
 const { Pool } = pg;
 
@@ -860,7 +860,12 @@ const server = http.createServer(async (req, res) => {
       const upstream = await fetch(source, { cache: 'no-store' });
       const body = await upstream.text();
       res.writeHead(upstream.ok ? 200 : 502, { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-      res.end(upstream.ok ? body : JSON.stringify({ error: 'QG unavailable' }));
+      if (!upstream.ok) {
+        res.end(JSON.stringify({ error: 'QG unavailable' }));
+        return;
+      }
+      const published = publicPayload(JSON.parse(body));
+      res.end(JSON.stringify(published ?? JSON.parse(body)));
     } catch {
       res.writeHead(502, { ...corsHeaders, 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'QG unavailable' }));

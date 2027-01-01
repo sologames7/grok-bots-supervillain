@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import exemple from '../src/fourmiliere/exemple.json';
+import { freshExample } from '../src/fourmiliere/example';
 import {
   activeCount,
+  antView,
   diffFil,
   genericVerb,
   parseFourmiliere,
   syncPaused,
   visibleBots,
 } from '../src/fourmiliere/model';
-import { labelHash, publicPayload, readFourmiliereEtat } from '../api/fourmiliere-store.js';
+import { PROTECTED_NAMES } from '../api/protected-names.js';
+import { publicPayload, readFourmiliereEtat } from '../api/fourmiliere-store.js';
 
 describe('fourmiliere', () => {
   it('sorts working bots first and hides group rows', () => {
@@ -26,21 +29,74 @@ describe('fourmiliere', () => {
     expect(genericVerb('relit le dossier secret du client')).toBeUndefined();
   });
 
-  it('shows only the name and time for a name-only label', () => {
-    const hash = labelHash('Bot 09');
-    const etat = parseFourmiliere({
+  it('keeps protected working bots grey, uncounted, unsorted by status, and out of the feed', () => {
+    const payload = {
       generated_at: '2026-01-01T12:00:00Z',
-      bots: [{ id: 'bot-09', name: 'Bot 09', pole: 'Vision', status: 'working', verbe: 'écrit', updated_at: '2026-01-01T11:59:00Z', nom_seul_hash: hash }],
-    }, false, new Set([hash]));
-    expect(etat?.bots[0]?.nomSeul).toBe(true);
-    expect(etat?.bots[0]?.verbe).toBeUndefined();
-    const published = publicPayload({
-      bots: [{ id: 'bot-01', name: 'Bot 01', status: 'working', verbe: 'écrit', task: 'contenu' }],
-    });
-    expect(published?.bots).toEqual([
-      expect.objectContaining({ id: 'bot-01', verbe: 'écrit', nom_seul: false }),
-    ]);
-    expect(JSON.stringify(published)).not.toContain('contenu');
+      bots: [
+        { id: 'bot-01', name: 'Bot 01', pole: 'Création', status: 'idle', updated_at: '2026-01-01T11:50:00Z' },
+        { id: 'prot-a', name: PROTECTED_NAMES[0], pole: 'Vision', status: 'working', verbe: 'écrit', updated_at: '2026-01-01T11:59:00Z' },
+        { id: 'prot-b', name: 'aizawa prof', pole: 'Vision', status: 'working', verbe: 'relit', updated_at: '2026-01-01T11:58:00Z' },
+      ],
+    };
+    const etat = parseFourmiliere(payload, false)!;
+    const protectedBots = etat.bots.filter((bot) => bot.nomSeul);
+    expect(protectedBots).toHaveLength(2);
+    for (const bot of protectedBots) {
+      const view = antView(bot);
+      expect(view.className).toBe('ant still');
+      expect(view.className).not.toMatch(/working|idle/);
+      expect(view.color).toBe('#8d8174');
+      expect(bot.verbe).toBeUndefined();
+    }
+    expect(activeCount(etat.bots)).toBe(0);
+    const order = visibleBots(etat.bots, false).map((bot) => bot.id);
+    expect(order.at(-1)).toBe('prot-b');
+    expect(order.at(-2)).toBe('prot-a');
+    const before = parseFourmiliere({
+      ...payload,
+      bots: payload.bots.map((bot) => ({ ...bot, status: 'idle', verbe: undefined })),
+    }, false)!;
+    const lines = diffFil(before, etat, new Date('2026-01-01T12:00:00Z'));
+    expect(lines.some((line) => PROTECTED_NAMES.some((name) => line.text.includes(name)) || line.text.includes('aizawa'))).toBe(false);
+    const published = publicPayload(payload)!;
+    for (const bot of published.bots) {
+      if (bot.id === 'prot-a' || bot.id === 'prot-b') {
+        expect(bot).not.toHaveProperty('status');
+        expect(bot).not.toHaveProperty('verbe');
+      }
+    }
+  });
+
+  it('strips status on the fleet route for protected names', async () => {
+    const previous = process.env.FLOTTE_ETAT_URL;
+    process.env.FLOTTE_ETAT_URL = 'https://example.test/etat';
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async () => new Response(JSON.stringify({
+      generated_at: new Date().toISOString(),
+      bots: [
+        { id: 'prot-a', name: PROTECTED_NAMES[0], status: 'working', verbe: 'écrit' },
+        { id: 'bot-01', name: 'Bot 01', status: 'working', verbe: 'monte' },
+      ],
+    }), { status: 200 });
+    try {
+      const { default: handler } = await import('../api/flotte/etat.js');
+      const chunks: string[] = [];
+      const res = {
+        statusCode: 0,
+        setHeader() {},
+        end(body?: string) { if (body) chunks.push(body); },
+      };
+      await handler({ method: 'GET', headers: {} }, res);
+      const body = JSON.parse(chunks.join('')) as { bots: Array<Record<string, unknown>> };
+      const hidden = body.bots.find((bot) => bot.id === 'prot-a');
+      expect(hidden).not.toHaveProperty('status');
+      expect(hidden).not.toHaveProperty('verbe');
+      expect(body.bots.find((bot) => bot.id === 'bot-01')?.status).toBe('working');
+    } finally {
+      globalThis.fetch = originalFetch;
+      if (previous == null) delete process.env.FLOTTE_ETAT_URL;
+      else process.env.FLOTTE_ETAT_URL = previous;
+    }
   });
 
   it('flags a sync older than three minutes and records generic state changes', () => {
@@ -58,5 +114,16 @@ describe('fourmiliere', () => {
 
   it('falls back when the live table is unreachable', async () => {
     expect(await readFourmiliereEtat()).toBeNull();
+  });
+
+  it('does not treat the example fallback as a paused sync', () => {
+    const now = Date.parse('2027-01-01T12:00:00Z');
+    const stale = parseFourmiliere(exemple, true)!;
+    expect(syncPaused(stale.generated_at, now, true)).toBe(false);
+    expect(syncPaused(stale.generated_at, now, false)).toBe(true);
+    const fresh = freshExample(now);
+    expect(now - Date.parse(fresh.generated_at)).toBe(0);
+    expect(fresh.bots.every((bot) => now - Date.parse(bot.updated_at) < 10 * 60_000)).toBe(true);
+    expect(syncPaused(fresh.generated_at, now, true)).toBe(false);
   });
 });

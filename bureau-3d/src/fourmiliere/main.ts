@@ -1,10 +1,9 @@
-import exemple from './exemple.json';
+import { freshExample } from './example';
 import {
   activeCount,
   ageLabel,
+  antView,
   diffFil,
-  isNomSeulHash,
-  labelHash,
   parseFourmiliere,
   syncPaused,
   visibleBots,
@@ -24,32 +23,17 @@ let previous: FourmiliereEtat | null = null;
 let fil: FilLigne[] = [];
 let demoTick = 0;
 
-async function markPrivate(etat: FourmiliereEtat): Promise<FourmiliereEtat> {
-  const bots = [];
-  for (const bot of etat.bots) {
-    const seul = bot.nomSeul || isNomSeulHash(await labelHash(bot.name));
-    bots.push(seul ? { ...bot, nomSeul: true, verbe: undefined } : bot);
-  }
-  return { ...etat, bots };
-}
-
 function exampleEtat(now: number): FourmiliereEtat {
-  const parsed = parseFourmiliere(exemple, true);
-  if (!parsed) throw new Error('EXEMPLE invalide');
-  const generated = new Date(now).toISOString();
-  const bots = parsed.bots.map((bot, index) => ({
-    ...bot,
-    updated_at: new Date(now - (index + 1) * 60_000).toISOString(),
-  }));
+  const fresh = freshExample(now);
   if (demoTick > 0) {
-    const target = bots.find((bot) => bot.id === 'bot-04');
+    const target = fresh.bots.find((bot) => bot.id === 'bot-04');
     if (target) {
       target.status = 'idle';
       target.verbe = undefined;
-      target.updated_at = generated;
+      target.updated_at = fresh.generated_at;
     }
   }
-  return { generated_at: generated, bots, exemple: true };
+  return fresh;
 }
 
 async function loadEtat(): Promise<FourmiliereEtat> {
@@ -58,25 +42,24 @@ async function loadEtat(): Promise<FourmiliereEtat> {
     const response = await fetch('/api/flotte/etat', { cache: 'no-store' });
     if (response.ok) {
       const parsed = parseFourmiliere(await response.json(), false);
-      if (parsed && parsed.bots.length > 0) return markPrivate(parsed);
+      if (parsed && parsed.bots.length > 0) return parsed;
     }
   } catch {
     // Example data stays visible when the live row is missing.
   }
-  const fallback = parseFourmiliere(exemple, true);
-  if (!fallback) throw new Error('EXEMPLE invalide');
-  return fallback;
+  return exampleEtat(Date.now());
 }
 
 function render(etat: FourmiliereEtat): void {
   const now = Date.now();
   const rows = visibleBots(etat.bots, false).map((bot) => {
+    const view = antView(bot);
     const bits = bot.nomSeul
       ? [ageLabel(bot.updated_at, now)]
       : [bot.pole, bot.status === 'idle' ? 'en pause' : bot.verbe, ageLabel(bot.updated_at, now)].filter(Boolean);
-    return `<li class="row"><span style="color:${bot.status === 'working' ? '#e0b15a' : '#8d8174'}">${ANT.replace('class="ant"', `class="ant ${bot.status}"`)}</span><div><div class="name">${escapeHtml(bot.name)}</div><div class="detail">${escapeHtml(bits.join(' · '))}</div></div></li>`;
+    return `<li class="row"><span style="color:${view.color}">${ANT.replace('class="ant"', `class="${view.className}"`)}</span><div><div class="name">${escapeHtml(bot.name)}</div><div class="detail">${escapeHtml(bits.join(' · '))}</div></div></li>`;
   }).join('');
-  const warn = syncPaused(etat.generated_at, now) ? '<p class="warn">synchro en pause</p>' : '';
+  const warn = syncPaused(etat.generated_at, now, etat.exemple) ? '<p class="warn">synchro en pause</p>' : '';
   const badge = etat.exemple ? '<span class="badge">EXEMPLE</span>' : '';
   const lines = fil.length ? fil.slice(-8).map((line) => `<p>${escapeHtml(line.text)}</p>`).join('') : '<p>fil en attente</p>';
   host.innerHTML = `<header><h1>${activeCount(etat.bots)} actives</h1>${badge}</header><p class="meta">mis à jour ${ageLabel(etat.generated_at, now)}</p>${warn}<ul class="list">${rows}</ul><div class="fil" aria-live="polite">${lines}</div>`;

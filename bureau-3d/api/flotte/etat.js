@@ -1,5 +1,5 @@
 import { sendJson } from '../fleet-store.js';
-import { readFourmiliereEtat } from '../fourmiliere-store.js';
+import { publicPayload, readFourmiliereEtat } from '../fourmiliere-store.js';
 import { viewerOk } from '../console/auth.js';
 
 export default async function handler(req, res) {
@@ -31,7 +31,12 @@ export default async function handler(req, res) {
     res.statusCode = upstream.ok ? 200 : 502;
     res.setHeader('Content-Type', 'application/json');
     res.setHeader('Cache-Control', 'no-store');
-    res.end(upstream.ok ? body : JSON.stringify({ error: 'QG unavailable' }));
+    if (!upstream.ok) {
+      res.end(JSON.stringify({ error: 'QG unavailable' }));
+      return;
+    }
+    const published = publicPayload(JSON.parse(body));
+    res.end(JSON.stringify(published ?? JSON.parse(body)));
   } catch {
     sendJson(res, 502, { error: 'QG unavailable' });
   }

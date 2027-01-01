@@ -1,10 +1,5 @@
-import { createHash } from 'node:crypto';
 import pg from 'pg';
-
-const NOM_SEUL = new Set([
-  'c7406621ca7d301509a13fe975659fb647aa70ad85ec682ca0089ff776bce444',
-  'ff5bb41cc788ab732e09809f327f15feba328be0dd1324ac51f0a4f1413278a5',
-]);
+import { isProtectedName } from './protected-names.js';
 
 let pool = null;
 
@@ -17,19 +12,6 @@ function sanitizeDbUrl(raw) {
   } catch {
     return raw;
   }
-}
-
-export function normalizeLabel(value) {
-  return String(value || '')
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
-}
-
-export function labelHash(value) {
-  return createHash('sha256').update(normalizeLabel(value)).digest('hex');
 }
 
 function genericVerb(value) {
@@ -45,9 +27,12 @@ export function publicPayload(payload) {
     ...payload,
     bots: payload.bots.map((bot) => {
       if (!bot || typeof bot !== 'object') return bot;
-      const nomSeul = NOM_SEUL.has(labelHash(bot.name || ''));
-      const next = { ...bot, nom_seul: nomSeul };
-      if (nomSeul) delete next.verbe;
+      const nomSeul = isProtectedName(bot.name || '');
+      const next = { ...bot };
+      if (nomSeul) {
+        delete next.status;
+        delete next.verbe;
+      }
       else if (next.verbe != null) next.verbe = genericVerb(next.verbe);
       delete next.task;
       delete next.currentTask;
