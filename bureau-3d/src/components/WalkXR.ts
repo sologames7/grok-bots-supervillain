@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
 import { insideAny, walkableFloors } from '@/walk/rooms';
+import { lot1Enabled } from '@/command/lot1';
 import { snapTurnStep, teleportAiming, teleportArc, triggerEdge } from '@/walk/xrInput';
 import type { WalkControls } from './WalkControls';
 
@@ -135,7 +136,7 @@ export class WalkXR {
     const points = teleportArc(origin, direction, FLOOR_Y);
     this.arc.geometry.setFromPoints(points.map((point) => new THREE.Vector3(point.x, point.y, point.z)));
     const end = points[points.length - 1];
-    const allowed = insideAny(end.x, end.z, walkableFloors(), 0.05);
+    const allowed = insideAny(end.x, end.z, walkableFloors(lot1Enabled(window.location.search)), 0.05);
     this.landing = allowed ? { x: end.x, z: end.z } : null;
     this.arc.visible = true;
     this.reticle.visible = allowed;

@@ -1434,6 +1434,36 @@ html, body {
 .fleet-stream-bubble[data-status='blocked'] { border-color: #ef4444; }
 .fleet-stream-bubble[data-status='offline'] { border-color: #6b7280; }
 
+.lot1-fab {
+  position: fixed;
+  right: 14px;
+  bottom: 18px;
+  z-index: 90;
+  border: 0;
+  border-radius: 999px;
+  padding: 10px 14px;
+  background: rgba(16, 24, 38, 0.92);
+  color: #f4f1ea;
+  font: 600 14px/1.2 Inter, sans-serif;
+}
+
+.lot1-move {
+  bottom: 64px;
+}
+
+#ui.lot1-demo .left-panel,
+#ui.lot1-demo .right-panel,
+#ui.lot1-demo .top-bar,
+#ui.lot1-demo .lot1-fab,
+#ui.lot1-demo .demo-fab,
+#ui.lot1-demo .fleet-stream-hud,
+#ui.lot1-demo .exemple-badge,
+#ui.lot1-demo .pole-legend,
+#ui.lot1-demo .demo-badge,
+#ui.lot1-demo .fleet-stream-bubble {
+  display: none;
+}
+
 @media (max-width: 720px) {
   .fleet-stream-hud {
     top: 108px;

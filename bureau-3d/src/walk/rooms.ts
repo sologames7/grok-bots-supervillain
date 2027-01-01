@@ -173,8 +173,21 @@ export function walkCorridors(): Aabb[] {
   ];
 }
 
-export function walkableFloors(): Aabb[] {
-  return [...ROOMS.map((entry) => entry.floor), ...walkCorridors()];
+/** Stern extension, side paths, and the arrival pad. Added only while lot 1 is on. */
+export function lot1WalkFloors(): Aabb[] {
+  return [
+    { minX: -8.4, maxX: 8.4, minZ: 18.55, maxZ: 21.15 },
+    { minX: -8.4, maxX: -6.45, minZ: 11.05, maxZ: 21.15 },
+    { minX: 6.45, maxX: 8.4, minZ: 11.05, maxZ: 21.15 },
+    { minX: -8.4, maxX: 8.4, minZ: 10.9, maxZ: 12.25 },
+    { minX: 2.4, maxX: 4.4, minZ: 10.6, maxZ: 12.2 },
+    { minX: -4.6, maxX: 4.6, minZ: 4.6, maxZ: 11.3 },
+  ];
+}
+
+export function walkableFloors(lot1 = false): Aabb[] {
+  const floors = [...ROOMS.map((entry) => entry.floor), ...walkCorridors()];
+  return lot1 ? [...floors, ...lot1WalkFloors()] : floors;
 }
 
 export function insideAny(x: number, z: number, floors: Aabb[], pad = 0): boolean {

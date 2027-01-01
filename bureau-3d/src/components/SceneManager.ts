@@ -12,7 +12,20 @@ import { ShipDeck } from './ShipDeck';
 import { GamepadInput } from './GamepadInput';
 import { WalkControls } from './WalkControls';
 import { COMMAND_DECK_ROTATION_Y, commandDeckPosition } from '@/command/placement';
-import { DISPLAY_SURFACES, SurfaceRegistry, mergeStaticMeshes, simplifyDeckMaterials, stripDeckLights } from '@/command/surfaces';
+import { DISPLAY_SURFACES, SurfaceRegistry, mergeStaticMeshes, simplifyDeckMaterials } from '@/command/surfaces';
+import {
+  COMMAND_SPOT_NAMES,
+  LOT1_ROOT_NAMES,
+  LOT1_SPOT_NAMES,
+  arrivalWorldPosition,
+  captainBobOffset,
+  crossedDoor,
+  filterHugeLights,
+  keepExportedSpots,
+  liftLot1Root,
+  lot1Enabled,
+  setDoorMoveMode,
+} from '@/command/lot1';
 import { demoGareBoard, demoGareSnapshot, paintGareBoard, type GareTextureBoard } from '@/command/gareTexture';
 import type { FleetSnapshot } from '../../stream/schema';
 import { OfficeRooms } from './OfficeRooms';
@@ -20,6 +33,7 @@ import { DeckProjects } from './DeckProjects';
 import { WalkXR } from './WalkXR';
 import { finishedSince } from '@/flotte/etat';
 import { officeColliders, orderBotsForDesks, roomById, nextRoomId, walkableFloors, roomForPole } from '@/walk/rooms';
+import { WALK_EYE_HEIGHT } from '@/walk/motion';
 import type { FlotteEtat, FlotteStatus } from '@/flotte/etat';
 import { viewSize } from '@/boot/fallback';
 
@@ -63,6 +77,20 @@ export class SceneManager {
   private gareDemo = false;
   private gareSignature = '';
   private commandRoot: THREE.Object3D | null = null;
+  private lot1On = lot1Enabled(typeof window === 'undefined' ? '' : window.location.search);
+  private lot1Door: THREE.Object3D | null = null;
+  private lot1Captain: THREE.Object3D | null = null;
+  private lot1CaptainBaseY = 0;
+  private lot1Arrival: THREE.Object3D | null = null;
+  private lot1Owner = false;
+  private lot1MoveMode = false;
+  private lot1Dragging = false;
+  private lot1Prev = { x: 0, z: 0 };
+  private lot1HasPrev = false;
+  private lot1Cooldown = 0;
+  private lot1Demo = false;
+  private lot1DemoTime = 0;
+  private lot1DemoCrossed = false;
   private office = new OfficeRooms();
   private projects = new DeckProjects();
   private walkXr: WalkXR | null = null;
@@ -180,7 +208,8 @@ export class SceneManager {
     this.walkXr.onSession = (active) => this.setXrActive(active);
     void this.loadCommandDeck();
     this.walk.setColliders([...this.ship.walkColliders(), ...officeColliders()]);
-    this.walk.setFloors(walkableFloors());
+    this.walk.setFloors(walkableFloors(this.lot1On));
+    if (this.lot1On) void this.readLot1Owner();
     this.walk.onInteract = () => this.interactNearby();
 
     const mobile = Math.min(window.innerWidth, window.innerHeight) < 500;
@@ -306,6 +335,11 @@ export class SceneManager {
     this.updateMouse(event);
 
     this.raycaster.setFromCamera(this.mouse, this.camera);
+    if (this.lot1On && this.lot1MoveMode && this.lot1Owner && this.hitLot1Door()) {
+      this.lot1Dragging = true;
+      this.controls.enabled = false;
+      return;
+    }
     const hit = this.pickFigure();
     if (hit?.kind === 'bot') {
       this.draggedMii = hit.figure;
@@ -332,6 +366,20 @@ export class SceneManager {
   }
 
   private handlePointerMove = (event: PointerEvent): void => {
+    if (this.lot1Dragging && this.lot1Door) {
+      this.updateMouse(event);
+      this.raycaster.setFromCamera(this.mouse, this.camera);
+      const point = new THREE.Vector3();
+      if (this.raycaster.ray.intersectPlane(this.floorPlane, point)) {
+        const parent = this.lot1Door.parent;
+        if (parent) {
+          const local = parent.worldToLocal(point.clone());
+          this.lot1Door.position.x = local.x;
+          this.lot1Door.position.z = local.z;
+        }
+      }
+      return;
+    }
     if (!this.draggedMii) return;
 
     const dx = event.clientX - this.dragStartPos.x;
@@ -359,7 +407,21 @@ export class SceneManager {
     }
   };
 
-  private handlePointerUp = (_event: PointerEvent): void => {
+  private handlePointerUp = (event: PointerEvent): void => {
+    if (this.lot1Dragging) {
+      this.lot1Dragging = false;
+      this.controls.enabled = this.cameraMode === 'orbit' && !this.lot1Demo;
+      return;
+    }
+    if (this.lot1On && !this.draggedMii && !this.pressedId) {
+      const dx = event.clientX - this.dragStartPos.x;
+      const dy = event.clientY - this.dragStartPos.y;
+      if (Math.hypot(dx, dy) <= this.dragThreshold) {
+        this.updateMouse(event);
+        this.raycaster.setFromCamera(this.mouse, this.camera);
+        if (this.hitLot1Door()) this.activateLot1Door();
+      }
+    }
     if (this.draggedMii) {
       if (this.isDragging) {
         this.draggedMii.position.y = 0;
@@ -438,7 +500,9 @@ export class SceneManager {
 
     this.pollGamepad(dt);
 
-    if (this.cinematic && !this.deckViewHold && this.cameraMode === 'orbit') {
+    if (this.lot1Demo) {
+      this.controls.enabled = false;
+    } else if (this.cinematic && !this.deckViewHold && this.cameraMode === 'orbit') {
       this.advanceCinematic(dt);
     } else if (this.cameraMode === 'orbit') {
       this.controls.update();
@@ -464,6 +528,7 @@ export class SceneManager {
     this.walkXr?.update();
     this.updateTaskPlates();
     this.updateDeckCulling();
+    this.updateLot1(time, dt);
     this.frameListeners.forEach((listener) => listener(time, dt));
 
     this.renderer.render(this.scene, this.camera);
@@ -745,7 +810,8 @@ export class SceneManager {
       const [x, y, z] = commandDeckPosition();
       root.position.set(x, y, z);
       root.rotation.set(0, COMMAND_DECK_ROTATION_Y, 0);
-      stripDeckLights(root);
+      keepExportedSpots(root, COMMAND_SPOT_NAMES);
+      filterHugeLights(root);
       simplifyDeckMaterials(root);
       root.traverse((child) => {
         if (child instanceof THREE.Mesh) {
@@ -755,15 +821,6 @@ export class SceneManager {
       });
       const deckLayer = 1;
       this.camera.layers.enable(deckLayer);
-      const office = new THREE.PointLight(0xffe2b8, 1.4, 7, 2);
-      office.position.set(-3.2, 2.2, 0);
-      office.layers.set(deckLayer);
-      office.castShadow = false;
-      const renderRoom = new THREE.PointLight(0xd6e6ff, 1.2, 7, 2);
-      renderRoom.position.set(3.4, 2.2, 0);
-      renderRoom.layers.set(deckLayer);
-      renderRoom.castShadow = false;
-      root.add(office, renderRoom);
       this.surfaces.registerFrom(root);
       if (Math.min(window.innerWidth, window.innerHeight) < 500) {
         const surfaces = new Set(DISPLAY_SURFACES.map((surface) => surface.name));
@@ -771,6 +828,7 @@ export class SceneManager {
         root.traverse((child) => {
           if (!(child instanceof THREE.Mesh) || Array.isArray(child.material) || surfaces.has(child.name)) return;
           const source = child.material as THREE.MeshStandardMaterial;
+          if (source.transparent || source.opacity < 1) return;
           const key = source.name || source.uuid;
           let material = lambert.get(key);
           if (!material) {
@@ -797,12 +855,220 @@ export class SceneManager {
       this.ship.group.add(root);
       this.commandRoot = root;
       this.startGareScreen();
+      if (this.lot1On) await this.loadLot1(deckLayer);
       const deck = new URLSearchParams(window.location.search).get('deck');
       if (deck === 'screen') this.focusRenderRoom();
       else if (deck === '1') this.focusCommandDeck();
     } catch (error) {
       console.warn('Command deck unavailable', error);
     }
+  }
+
+  private async readLot1Owner(): Promise<void> {
+    try {
+      const response = await fetch('/api/owner', { cache: 'no-store' });
+      if (!response.ok) return;
+      const body = await response.json() as { owner?: boolean };
+      this.lot1Owner = body.owner === true;
+    } catch {
+      this.lot1Owner = false;
+    }
+    this.syncLot1MoveButton();
+  }
+
+  private syncLot1MoveButton(): void {
+    const button = document.getElementById('lot1-move');
+    if (!button) return;
+    button.hidden = !this.lot1On || !this.lot1Owner;
+    button.textContent = this.lot1MoveMode ? 'Porte : repos' : 'Déplacer la porte';
+  }
+
+  setLot1MoveMode(moving: boolean): void {
+    if (!this.lot1Owner || !this.lot1Door) return;
+    this.lot1MoveMode = moving;
+    setDoorMoveMode(this.lot1Door, moving);
+    this.syncLot1MoveButton();
+  }
+
+  toggleLot1MoveMode(): void {
+    this.setLot1MoveMode(!this.lot1MoveMode);
+  }
+
+  activateLot1Door(): void {
+    this.teleportToArrival();
+  }
+
+  startLot1Demo(): void {
+    if (!this.lot1On) return;
+    this.lot1Demo = true;
+    this.lot1DemoTime = 0;
+    this.lot1DemoCrossed = false;
+    this.userMovedCamera = true;
+    this.deckViewHold = true;
+    this.controls.enabled = false;
+    this.cameraMode = 'orbit';
+    this.ship.setWalkLabels(false);
+  }
+
+  private async loadLot1(deckLayer: number): Promise<void> {
+    try {
+      const gltf = await this.loader.loadAsync('/models/lot1_entree_conseil.glb');
+      const root = gltf.scene;
+      for (const name of LOT1_ROOT_NAMES) {
+        const node = root.getObjectByName(name);
+        if (!node) continue;
+        const lifted = liftLot1Root(node.position);
+        node.position.set(lifted.x, lifted.y, lifted.z);
+      }
+      keepExportedSpots(root, LOT1_SPOT_NAMES);
+      filterHugeLights(root);
+      simplifyDeckMaterials(root);
+      root.traverse((child) => {
+        if (child instanceof THREE.Mesh) {
+          child.castShadow = false;
+          child.receiveShadow = false;
+        }
+        child.layers.enable(deckLayer);
+      });
+      const door = root.getObjectByName('Door_Invisible') ?? null;
+      if (door) {
+        setDoorMoveMode(door, false);
+        door.traverse((child) => {
+          child.matrixAutoUpdate = true;
+        });
+      }
+      const captain = root.getObjectByName('Avatar_Captain_Floating') ?? null;
+      if (captain) {
+        captain.traverse((child) => {
+          child.matrixAutoUpdate = true;
+        });
+        this.lot1CaptainBaseY = captain.position.y;
+      }
+      this.surfaces.registerFrom(root, { clear: false });
+      mergeStaticMeshes(root);
+      root.updateMatrixWorld(true);
+      this.ship.group.add(root);
+      this.lot1Door = door;
+      this.lot1Captain = captain;
+      this.lot1Arrival = root.getObjectByName('Anchor_Command_Arrival') ?? null;
+      this.paintCouncilScreen();
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('demo') === '1') this.startLot1Demo();
+      this.syncLot1MoveButton();
+    } catch (error) {
+      console.warn('Lot 1 council unavailable', error);
+    }
+  }
+
+  private paintCouncilScreen(): void {
+    const canvas = document.createElement('canvas');
+    canvas.width = 640;
+    canvas.height = 360;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.fillStyle = '#102033';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#f4f1ea';
+    ctx.font = '600 42px sans-serif';
+    ctx.fillText('CONSEIL', 36, 80);
+    ctx.font = '400 28px sans-serif';
+    ctx.fillText('Table du conseil', 36, 140);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    this.surfaces.setSurfaceTexture('Render_Screen_Council_01', texture);
+  }
+
+  private doorWorld(): { x: number; z: number } | null {
+    if (!this.lot1Door) return null;
+    const world = new THREE.Vector3();
+    this.lot1Door.getWorldPosition(world);
+    return { x: world.x, z: world.z };
+  }
+
+  private teleportToArrival(): void {
+    if (!this.lot1Arrival || this.lot1Cooldown > 0) return;
+    const arrival = arrivalWorldPosition(this.lot1Arrival);
+    this.lot1Cooldown = 1.2;
+    this.lot1HasPrev = false;
+    if (this.cameraMode === 'walk') {
+      this.walk.enter(arrival.x, arrival.z, Math.PI);
+      return;
+    }
+    this.camera.position.set(arrival.x, arrival.y + WALK_EYE_HEIGHT, arrival.z);
+    this.controls.target.set(arrival.x, arrival.y + 1.2, arrival.z + 3.2);
+    this.camera.lookAt(this.controls.target);
+    this.controls.update();
+  }
+
+  private hitLot1Door(): boolean {
+    if (!this.lot1Door) return false;
+    const hits = this.raycaster.intersectObject(this.lot1Door, true);
+    return hits.length > 0;
+  }
+
+  private updateLot1(time: number, dt: number): void {
+    if (!this.lot1On) return;
+    if (this.lot1Cooldown > 0) this.lot1Cooldown = Math.max(0, this.lot1Cooldown - dt);
+    if (this.lot1Captain) {
+      this.lot1Captain.position.y = this.lot1CaptainBaseY + captainBobOffset(time);
+    }
+    if (this.lot1Demo) {
+      this.advanceLot1Demo(dt);
+      return;
+    }
+    const door = this.doorWorld();
+    if (!door) return;
+    const here = this.cameraMode === 'walk'
+      ? this.walk.pose()
+      : { x: this.camera.position.x, z: this.camera.position.z };
+    if (this.lot1HasPrev && this.lot1Cooldown <= 0 && crossedDoor(this.lot1Prev, here, door)) {
+      this.teleportToArrival();
+    }
+    this.lot1Prev = { x: here.x, z: here.z };
+    this.lot1HasPrev = true;
+  }
+
+  private advanceLot1Demo(dt: number): void {
+    this.lot1DemoTime += dt;
+    const t = this.lot1DemoTime;
+    const door = this.doorWorld() ?? { x: -4.6, z: 20.35 };
+    if (!this.lot1DemoCrossed) {
+      const hold = 2.2;
+      const travel = 2.4;
+      const u = t <= hold ? 0 : Math.min(1, (t - hold) / travel);
+      const z = door.z + 0.48 - u * 1.15;
+      this.camera.position.set(door.x + 1.85, 1.78, z);
+      this.camera.lookAt(door.x, 1.45, door.z);
+      if (this.lot1Door) {
+        setDoorMoveMode(this.lot1Door, true);
+        const veil = this.lot1Door.getObjectByName('Door_Invisible_Veil');
+        if (veil instanceof THREE.Mesh && !Array.isArray(veil.material) && 'opacity' in veil.material) {
+          veil.material.transparent = true;
+          veil.material.opacity = 0.34;
+          veil.material.depthWrite = false;
+        }
+      }
+      if (z < door.z - 0.15) {
+        this.lot1DemoCrossed = true;
+        this.lot1DemoTime = 0;
+        if (this.lot1Door) setDoorMoveMode(this.lot1Door, false);
+        this.teleportToArrival();
+      }
+      return;
+    }
+    const arrival = this.lot1Arrival ? arrivalWorldPosition(this.lot1Arrival) : new THREE.Vector3(3.4, 0.54, 11.3);
+    if (t < 2.6) {
+      this.camera.position.set(arrival.x - 0.4, arrival.y + 1.7, arrival.z - 2.2);
+      this.camera.lookAt(arrival.x - 0.6, arrival.y + 1.25, arrival.z + 2.4);
+      return;
+    }
+    const u = Math.min(1, (t - 2.6) / 2.8);
+    this.camera.position.set(
+      THREE.MathUtils.lerp(arrival.x, 0.2, u),
+      THREE.MathUtils.lerp(arrival.y + 1.7, 2.45, u),
+      THREE.MathUtils.lerp(arrival.z - 2.2, 12.0, u)
+    );
+    this.camera.lookAt(0, 1.15, 8);
   }
 
   private startGareScreen(): void {
@@ -966,7 +1232,7 @@ export class SceneManager {
       this.freeFly.enabled = false;
       this.walk.enabled = true;
       this.walk.setColliders([...this.ship.walkColliders(), ...officeColliders()]);
-      this.walk.setFloors(walkableFloors());
+      this.walk.setFloors(walkableFloors(this.lot1On));
       this.ship.setWalkLabels(false);
       this.crewGroup.visible = false;
       this.walkLights.visible = true;
@@ -1138,7 +1404,8 @@ export class SceneManager {
     }
 
     if (pad.selectEdge) {
-      if (this.cameraMode === 'walk') this.interactNearby();
+      if (this.lot1On && this.nearLot1Door()) this.activateLot1Door();
+      else if (this.cameraMode === 'walk') this.interactNearby();
       else {
         const id = this.findNearestToCenter();
         if (id) this.onGamepadSelect?.(id);
@@ -1308,7 +1575,18 @@ export class SceneManager {
     });
   }
 
+  private nearLot1Door(): boolean {
+    const door = this.doorWorld();
+    if (!door) return false;
+    const here = this.cameraMode === 'walk' ? this.walk.pose() : { x: this.camera.position.x, z: this.camera.position.z };
+    return Math.hypot(here.x - door.x, here.z - door.z) < 2.4;
+  }
+
   private interactNearby(): void {
+    if (this.lot1On && this.nearLot1Door()) {
+      this.activateLot1Door();
+      return;
+    }
     const pose = this.walk.pose();
     let best: string | null = null;
     let bestDist = 3.2;

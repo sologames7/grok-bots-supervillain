@@ -64,6 +64,28 @@ async function main(): Promise<void> {
   }
   bootProgress(35);
   (window as unknown as { __walkPose?: () => { x: number; z: number; yaw: number } }).__walkPose = () => scene.getWalkPose();
+  if (new URLSearchParams(window.location.search).get('lot1') === '1') {
+    const doorButton = document.createElement('button');
+    doorButton.type = 'button';
+    doorButton.id = 'lot1-door';
+    doorButton.className = 'lot1-fab';
+    doorButton.textContent = 'Traverser';
+    doorButton.addEventListener('click', () => scene.activateLot1Door());
+    uiContainer.appendChild(doorButton);
+
+    const moveButton = document.createElement('button');
+    moveButton.type = 'button';
+    moveButton.id = 'lot1-move';
+    moveButton.className = 'lot1-fab lot1-move';
+    moveButton.hidden = true;
+    moveButton.textContent = 'Déplacer la porte';
+    moveButton.addEventListener('click', () => scene.toggleLot1MoveMode());
+    uiContainer.appendChild(moveButton);
+
+    if (new URLSearchParams(window.location.search).get('demo') === '1') {
+      uiContainer.classList.add('lot1-demo');
+    }
+  }
   const fleet = createFleetStore();
   let selectedCrewId: string | null = null;
 
