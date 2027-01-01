@@ -23,6 +23,9 @@ import {
 import { getModelUrl, getFallbackModelUrl, updateAgent } from './utils/api';
 import type { CameraPreset, SceneNode, FleetData, BotAgent, MiiAppearance } from './types';
 import { teamExploitCount } from './types';
+import { demoGareSnapshot } from './command/gareTexture';
+import { exampleFlotteEtat, normalizeFlotteEtat, pollDelay, type FlotteEtat } from './flotte/etat';
+import { ROOMS } from './walk/rooms';
 import './styles.css';
 
 async function main(): Promise<void> {
@@ -55,7 +58,7 @@ async function main(): Promise<void> {
     (mode) => {
       scene.setCameraMode(mode);
       flyHint.setText(mode === 'walk'
-        ? 'Marche · ZQSD/WASD · souris verrouillée · manette · joystick gauche'
+        ? 'Marche · ZQSD/WASD · E · M salles · manette'
         : 'WASD/ZQSD · Clic droit regarder · Q/E haut/bas · Molette avancer');
       flyHint.setVisible(mode === 'freefly' || mode === 'walk');
     },
@@ -336,11 +339,94 @@ async function main(): Promise<void> {
   });
   await fleet.refresh();
   updateUI();
-  const deckQuery = new URLSearchParams(window.location.search).get('deck');
+  const params = new URLSearchParams(window.location.search);
+  const deckQuery = params.get('deck');
   if (deckQuery === '1' || deckQuery === 'screen') {
     window.setTimeout(() => {
       if (deckQuery === 'screen') scene.focusRenderRoom();
       else scene.focusCommandDeck();
+    }, 1200);
+  }
+
+  const roomMenu = document.createElement('div');
+  roomMenu.id = 'room-menu';
+  roomMenu.className = 'room-menu hidden';
+  roomMenu.innerHTML = `<strong>Salles</strong>${ROOMS.map((room) => `<button type="button" data-room="${room.id}">${room.label}</button>`).join('')}`;
+  uiContainer.appendChild(roomMenu);
+  roomMenu.addEventListener('click', (event) => {
+    const button = (event.target as HTMLElement).closest('button');
+    const id = button?.getAttribute('data-room');
+    if (id) scene.travelToRoom(id);
+  });
+
+  const exempleBadge = document.createElement('div');
+  exempleBadge.className = 'exemple-badge hidden';
+  exempleBadge.textContent = 'EXEMPLE';
+  uiContainer.appendChild(exempleBadge);
+
+  const applyEtat = (etat: FlotteEtat) => {
+    scene.applyFlotte(etat);
+    exempleBadge.classList.toggle('hidden', etat.source !== 'example');
+  };
+
+  const loadEtat = async (): Promise<FlotteEtat> => {
+    const demo = readDemoWanted(window.location.search, window.localStorage);
+    if (demo) {
+      const mapped = normalizeFlotteEtat(demoGareSnapshot(), 'snapshot');
+      if (mapped) return mapped;
+    }
+    try {
+      const response = await fetch('/api/flotte/etat', { cache: 'no-store' });
+      if (response.ok) {
+        const mapped = normalizeFlotteEtat(await response.json(), 'qg');
+        if (mapped && mapped.bots.length > 0) return mapped;
+      }
+    } catch {
+      // The QG URL is optional. The snapshot is the next source.
+    }
+    try {
+      const response = await fetch('/api/fleet/snapshot', { cache: 'no-store' });
+      if (response.ok) {
+        const mapped = normalizeFlotteEtat(await response.json(), 'snapshot');
+        if (mapped && mapped.bots.length > 0) return mapped;
+      }
+    } catch {
+      // Example state stays visible when no snapshot answers.
+    }
+    return exampleFlotteEtat();
+  };
+
+  let failures = 0;
+  const pollEtat = async () => {
+    try {
+      const etat = await loadEtat();
+      failures = etat.source === 'example' ? failures + 1 : 0;
+      applyEtat(etat);
+    } catch {
+      failures += 1;
+      applyEtat(exampleFlotteEtat());
+    }
+    window.setTimeout(() => {
+      void pollEtat();
+    }, pollDelay(failures));
+  };
+  void pollEtat();
+
+  window.addEventListener('keydown', (event) => {
+    if (event.code !== 'KeyM' || event.metaKey || event.ctrlKey || event.altKey) return;
+    const target = event.target;
+    if (target instanceof HTMLElement && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+    if (scene.getCameraMode() !== 'walk') scene.setCameraMode('walk');
+    const menu = document.getElementById('room-menu');
+    scene.setRoomMenu(menu?.classList.contains('hidden') ?? true);
+  });
+
+  if (params.get('walk') === '1') {
+    window.setTimeout(() => {
+      scene.enterWalkAtCommand();
+      topBar.setCameraMode('walk');
+      flyHint.setText('Marche · ZQSD/WASD · E · M salles · manette');
+      flyHint.setVisible(true);
     }, 1200);
   }
 }

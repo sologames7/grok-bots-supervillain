@@ -15,6 +15,15 @@ import { COMMAND_DECK_ROTATION_Y, commandDeckPosition } from '@/command/placemen
 import { DISPLAY_SURFACES, SurfaceRegistry, mergeStaticMeshes, simplifyDeckMaterials, stripDeckLights } from '@/command/surfaces';
 import { demoGareBoard, demoGareSnapshot, paintGareBoard, type GareTextureBoard } from '@/command/gareTexture';
 import type { FleetSnapshot } from '../../stream/schema';
+import { OfficeRooms } from './OfficeRooms';
+import { officeColliders, orderBotsForDesks, roomById, nextRoomId, walkableFloors, roomForPole } from '@/walk/rooms';
+import type { FlotteEtat, FlotteStatus } from '@/flotte/etat';
+
+function posture(status: FlotteStatus): 'active' | 'idle' | 'blocked' {
+  if (status === 'working') return 'active';
+  if (status === 'blocked' || status === 'waiting_owner') return 'blocked';
+  return 'idle';
+}
 
 export type CameraMode = 'orbit' | 'freefly' | 'walk';
 export type SceneView = 'ship' | 'hq';
@@ -50,6 +59,10 @@ export class SceneManager {
   private gareDemo = false;
   private gareSignature = '';
   private commandRoot: THREE.Object3D | null = null;
+  private office = new OfficeRooms();
+  private flotte: FlotteEtat | null = null;
+  private walkRoom = 'command';
+  private roomMenuOpen = false;
   private view: SceneView = 'ship';
   private lastAgents: BotAgent[] = [];
   private lastCrew: CrewMember[] = [];
@@ -144,8 +157,11 @@ export class SceneManager {
 
     this.ship = new ShipDeck();
     this.scene.add(this.ship.group);
+    this.scene.add(this.office.group);
     void this.loadCommandDeck();
-    this.walk.setColliders(this.ship.walkColliders());
+    this.walk.setColliders([...this.ship.walkColliders(), ...officeColliders()]);
+    this.walk.setFloors(walkableFloors());
+    this.walk.onInteract = () => this.interactNearby();
 
     const mobile = Math.min(window.innerWidth, window.innerHeight) < 500;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, mobile ? 1.5 : 1.75));
@@ -398,6 +414,8 @@ export class SceneManager {
     });
     this.advanceSpawns();
     if (this.view === 'ship') this.ship.animate(time);
+    this.office.update(time, this.camera.position);
+    this.updateTaskPlates();
     this.updateDeckCulling();
     this.frameListeners.forEach((listener) => listener(time, dt));
 
@@ -516,6 +534,7 @@ export class SceneManager {
     });
 
     if (this.view === 'ship') this.ship.updateCards(agents);
+    if (this.cameraMode === 'walk' && this.view === 'ship') this.placeWalkPosts();
 
     existingIds.forEach((id) => {
       const mii = this.miis.get(id);
@@ -876,7 +895,8 @@ export class SceneManager {
 
     this.cancelCameraAnimation();
 
-    if (this.cameraMode === 'walk') {
+    const leavingWalk = this.cameraMode === 'walk';
+    if (leavingWalk) {
       this.walk.leave();
       this.ship.setWalkLabels(true);
     }
@@ -890,9 +910,11 @@ export class SceneManager {
       this.controls.enabled = false;
       this.freeFly.enabled = false;
       this.walk.enabled = true;
-      this.walk.setColliders(this.ship.walkColliders());
+      this.walk.setColliders([...this.ship.walkColliders(), ...officeColliders()]);
+      this.walk.setFloors(walkableFloors());
       this.ship.setWalkLabels(false);
       this.walk.enter(2.3, 8.1, 0);
+      this.placeWalkPosts();
     } else {
       this.freeFly.enabled = false;
       this.walk.enabled = false;
@@ -904,6 +926,7 @@ export class SceneManager {
     }
 
     this.cameraMode = mode;
+    if (leavingWalk && mode !== 'walk') this.updateMiis(this.lastAgents);
   }
 
   getCameraMode(): CameraMode {
@@ -1033,6 +1056,8 @@ export class SceneManager {
 
     if (this.cameraMode === 'walk') {
       this.walk.applyGamepad(pad.moveX, pad.moveY, pad.lookX, pad.lookY, dt);
+      if (pad.lbEdge) this.cycleWalkRoom(-1);
+      if (pad.rbEdge) this.cycleWalkRoom(1);
     } else if (this.cameraMode === 'freefly') {
       this.freeFly.applyMove(-pad.moveY, pad.moveX, pad.lift, dt);
       this.freeFly.applyLook(pad.lookX * 1.8 * dt, pad.lookY * 1.4 * dt);
@@ -1044,13 +1069,25 @@ export class SceneManager {
     }
 
     if (pad.selectEdge) {
-      const id = this.findNearestToCenter();
-      if (id) this.onGamepadSelect?.(id);
+      if (this.cameraMode === 'walk') this.interactNearby();
+      else {
+        const id = this.findNearestToCenter();
+        if (id) this.onGamepadSelect?.(id);
+      }
     }
-    if (pad.backEdge) this.onGamepadBack?.();
-    if (pad.cycleEdge) this.onGamepadCycle?.(pad.cycleEdge);
-    if (pad.toggleEdge) this.onGamepadToggleMode?.();
-    if (pad.deckEdge) this.focusCommandDeck();
+    if (pad.backEdge) {
+      if (this.roomMenuOpen) this.setRoomMenu(false);
+      else this.onGamepadBack?.();
+    }
+    if (pad.cycleEdge && this.cameraMode !== 'walk') this.onGamepadCycle?.(pad.cycleEdge);
+    if (pad.toggleEdge) {
+      if (this.cameraMode === 'walk') this.setRoomMenu(!this.roomMenuOpen);
+      else this.onGamepadToggleMode?.();
+    }
+    if (pad.deckEdge) {
+      if (this.cameraMode === 'walk') this.travelToRoom('command');
+      else this.focusCommandDeck();
+    }
   }
 
   private applyOrbitGamepad(
@@ -1110,6 +1147,81 @@ export class SceneManager {
 
   getScene(): THREE.Scene {
     return this.scene;
+  }
+
+  enterWalkAtCommand(): void {
+    if (this.view !== 'ship') this.setView('ship');
+    this.deckViewHold = false;
+    this.setCameraMode('walk');
+    const room = roomById('command');
+    if (!room) return;
+    this.walkRoom = 'command';
+    this.walk.enter(room.spawn.x, room.spawn.z, room.spawn.yaw);
+    this.placeWalkPosts();
+  }
+
+  travelToRoom(id: string): void {
+    const room = roomById(id);
+    if (!room) return;
+    if (this.cameraMode !== 'walk') this.setCameraMode('walk');
+    this.walkRoom = room.id;
+    this.walk.enter(room.spawn.x, room.spawn.z, room.spawn.yaw);
+    this.setRoomMenu(false);
+  }
+
+  cycleWalkRoom(direction: number): void {
+    this.travelToRoom(nextRoomId(this.walkRoom, direction));
+  }
+
+  setRoomMenu(open: boolean): void {
+    this.roomMenuOpen = open;
+    const menu = document.getElementById('room-menu');
+    menu?.classList.toggle('hidden', !open);
+  }
+
+  applyFlotte(etat: FlotteEtat): void {
+    this.flotte = etat;
+    this.office.applyFleet(etat.bots);
+    if (this.cameraMode === 'walk') this.placeWalkPosts();
+  }
+
+  private placeWalkPosts(): void {
+    const bots = orderBotsForDesks(this.flotte?.bots ?? []);
+    const used = new Map<string, number>();
+    for (const bot of bots) {
+      const mii = this.miis.get(bot.id);
+      if (!mii) continue;
+      const roomId = roomForPole(bot.pole);
+      const index = used.get(roomId) ?? 0;
+      used.set(roomId, index + 1);
+      const post = this.office.postOf(bot, index);
+      if (!post) continue;
+      const outward = post.x < 0 ? -0.55 : 0.55;
+      mii.position.set(post.x + outward, 0.54, post.z);
+      mii.rotation.y = post.x < 0 ? Math.PI / 2 : -Math.PI / 2;
+      mii.setAnimationState(posture(bot.status));
+    }
+  }
+
+  private updateTaskPlates(): void {
+    if (this.cameraMode !== 'walk') return;
+    this.miis.forEach((mii) => {
+      mii.setLabelScale(0.01);
+    });
+  }
+
+  private interactNearby(): void {
+    const pose = this.walk.pose();
+    let best: string | null = null;
+    let bestDist = 3.2;
+    this.miis.forEach((mii, id) => {
+      const dist = Math.hypot(mii.position.x - pose.x, mii.position.z - pose.z);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = id;
+      }
+    });
+    if (best) this.onGamepadSelect?.(best);
   }
 
   getCamera(): THREE.Camera {

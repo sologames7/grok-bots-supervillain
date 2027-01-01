@@ -785,6 +785,25 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (url.pathname === '/api/flotte/etat' && req.method === 'GET') {
+    const source = process.env.FLOTTE_ETAT_URL || '';
+    if (!source) {
+      res.writeHead(204, { ...corsHeaders, 'Cache-Control': 'no-store' });
+      res.end();
+      return;
+    }
+    try {
+      const upstream = await fetch(source, { cache: 'no-store' });
+      const body = await upstream.text();
+      res.writeHead(upstream.ok ? 200 : 502, { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(upstream.ok ? body : JSON.stringify({ error: 'QG unavailable' }));
+    } catch {
+      res.writeHead(502, { ...corsHeaders, 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'QG unavailable' }));
+    }
+    return;
+  }
+
   if (url.pathname === '/api/fleet/snapshot' && req.method === 'GET') {
     writeSnapshotResponse(res, streamHub.snapshot(), corsHeaders);
     return;

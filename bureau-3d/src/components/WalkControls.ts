@@ -6,6 +6,8 @@ import {
   type Aabb,
   type WalkState,
 } from '@/walk/motion';
+import { moveFromKeys } from '@/walk/input';
+import { insideAny } from '@/walk/rooms';
 
 const LOOK_SENSITIVITY = 0.0022;
 const TOUCH_LOOK = 0.0045;
@@ -19,11 +21,15 @@ function isTypingTarget(target: EventTarget | null): boolean {
 export class WalkControls {
   enabled = false;
   onUserInput: (() => void) | null = null;
+  onInteract: (() => void) | null = null;
+  /** Camera bob stays off unless a later pass turns it on. */
+  bob = false;
 
   private readonly camera: THREE.PerspectiveCamera;
   private readonly domElement: HTMLElement;
   private readonly keys = new Set<string>();
   private colliders: Aabb[] = [];
+  private floors: Aabb[] = [];
   private state: WalkState = { x: 0, z: 7.2, vx: 0, vz: 0, yaw: 0, pitch: 0 };
   private stick = { x: 0, y: 0 };
   private gamepad = { forward: 0, strafe: 0, lookX: 0, lookY: 0 };
@@ -56,6 +62,14 @@ export class WalkControls {
     this.colliders = colliders;
   }
 
+  setFloors(floors: Aabb[]): void {
+    this.floors = floors;
+  }
+
+  pose(): { x: number; z: number; yaw: number } {
+    return { x: this.state.x, z: this.state.z, yaw: this.state.yaw };
+  }
+
   enter(x = 0, z = 7.2, yaw = 0): void {
     this.state = { x, z, vx: 0, vz: 0, yaw, pitch: 0 };
     this.applyCamera();
@@ -84,16 +98,17 @@ export class WalkControls {
 
   update(dt: number): void {
     if (!this.enabled) return;
-    let forward = 0;
-    let strafe = 0;
-    if (this.keys.has('KeyW') || this.keys.has('KeyZ')) forward += 1;
-    if (this.keys.has('KeyS')) forward -= 1;
-    if (this.keys.has('KeyD')) strafe += 1;
-    if (this.keys.has('KeyA') || this.keys.has('KeyQ')) strafe -= 1;
+    const keys = moveFromKeys(this.keys);
+    let forward = keys.forward;
+    let strafe = keys.strafe;
     forward += -this.stick.y + this.gamepad.forward;
     strafe += this.stick.x + this.gamepad.strafe;
-    const lookX = this.gamepad.lookX;
-    const lookY = this.gamepad.lookY;
+    let lookX = this.gamepad.lookX;
+    let lookY = this.gamepad.lookY;
+    if (this.keys.has('ArrowLeft')) lookX -= 1.8 * dt;
+    if (this.keys.has('ArrowRight')) lookX += 1.8 * dt;
+    if (this.keys.has('ArrowUp')) lookY -= 1.2 * dt;
+    if (this.keys.has('ArrowDown')) lookY += 1.2 * dt;
     this.gamepad.lookX = 0;
     this.gamepad.lookY = 0;
     this.advance(forward, strafe, lookX, lookY, dt);
@@ -102,17 +117,24 @@ export class WalkControls {
   private advance(forward: number, strafe: number, lookX: number, lookY: number, dt: number): void {
     const length = Math.hypot(forward, strafe);
     const scale = length > 1 ? 1 / length : 1;
-    this.state = stepWalk(
+    const previous = this.state;
+    const next = stepWalk(
       this.state,
       { forward: forward * scale, strafe: strafe * scale, lookX, lookY },
       dt,
       this.colliders
     );
+    if (this.floors.length > 0 && !insideAny(next.x, next.z, this.floors, 0.05)) {
+      this.state = { ...next, x: previous.x, z: previous.z, vx: 0, vz: 0 };
+    } else {
+      this.state = next;
+    }
     this.applyCamera();
   }
 
   private applyCamera(): void {
-    this.camera.position.set(this.state.x, WALK_EYE_HEIGHT, this.state.z);
+    const bob = this.bob ? Math.sin(performance.now() * 0.012) * 0.035 : 0;
+    this.camera.position.set(this.state.x, WALK_EYE_HEIGHT + bob, this.state.z);
     this.camera.rotation.set(this.state.pitch, this.state.yaw, 0, 'YXZ');
   }
 
@@ -133,6 +155,12 @@ export class WalkControls {
 
   private handleKeyDown = (event: KeyboardEvent): void => {
     if (!this.enabled || isTypingTarget(event.target)) return;
+    if (event.code === 'KeyE') {
+      event.preventDefault();
+      this.onInteract?.();
+      return;
+    }
+    if (event.code.startsWith('Arrow')) event.preventDefault();
     this.keys.add(event.code);
   };
 
