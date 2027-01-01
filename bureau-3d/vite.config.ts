@@ -26,6 +26,15 @@ export default defineConfig({
           if (path === '/ecrans' || path === '/ecrans/') req.url = '/index.html';
           if (path === '/carte' || path === '/carte/') req.url = '/carte.html';
           if (path === '/fourmiliere' || path === '/fourmiliere/') req.url = '/fourmiliere.html';
+          if (path === '/fourmiliere/public' || path === '/fourmiliere/public/') {
+            const flag = String(process.env.FOURMILIERE_PUBLIC || '').trim().toLowerCase();
+            if (flag !== '1' && flag !== 'true' && flag !== 'on') {
+              _res.statusCode = 404;
+              _res.end('Not found');
+              return;
+            }
+            req.url = '/fourmiliere-public.html';
+          }
           next();
         });
       },
@@ -40,6 +49,7 @@ export default defineConfig({
         gare: resolve(__dirname, 'gare.html'),
         carte: resolve(__dirname, 'carte.html'),
         fourmiliere: resolve(__dirname, 'fourmiliere.html'),
+        fourmilierePublic: resolve(__dirname, 'fourmiliere-public.html'),
       },
       output: {
         manualChunks: {

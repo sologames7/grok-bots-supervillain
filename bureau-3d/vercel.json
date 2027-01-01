@@ -12,6 +12,8 @@
     { "source": "/carte/", "destination": "/carte.html" },
     { "source": "/fourmiliere", "destination": "/fourmiliere.html" },
     { "source": "/fourmiliere/", "destination": "/fourmiliere.html" },
+    { "source": "/fourmiliere/public", "destination": "/api/fourmiliere/public-page" },
+    { "source": "/fourmiliere/public/", "destination": "/api/fourmiliere/public-page" },
     { "source": "/ecrans", "destination": "/index.html" },
     { "source": "/ecrans/", "destination": "/index.html" }
   ],

@@ -11,6 +11,8 @@ import { ensureConsoleTable, setConsolePool } from '../api/console-store.js';
 import { ensureGareTable, handleGareBoardRequest, setGarePool } from '../api/gare-store.js';
 import { allowAttempt, publicCatalog, readProgress, verifyAnswer } from '../api/carte-store.js';
 import { publicPayload, readFourmiliereEtat } from '../api/fourmiliere-store.js';
+import { publicFourmiliereEnabled } from '../api/fourmiliere-public.js';
+import { publicFourmilierePayload } from '../api/fourmiliere/public.js';
 
 const { Pool } = pg;
 
@@ -839,6 +841,18 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (url.pathname === '/api/fourmiliere/public' && req.method === 'GET') {
+    if (!publicFourmiliereEnabled()) {
+      res.writeHead(404, { ...corsHeaders, 'Cache-Control': 'no-store' });
+      res.end();
+      return;
+    }
+    const payload = await publicFourmilierePayload();
+    res.writeHead(200, { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify(payload));
+    return;
+  }
+
   if (url.pathname === '/api/flotte/etat' && req.method === 'GET') {
     if (!(await canPatchAgent(req))) {
       jsonError(res, 401, corsHeaders, 'Unauthorized');
@@ -1204,6 +1218,19 @@ const server = http.createServer(async (req, res) => {
       const secoursPath = resolveSafeDistPath('/secours.html');
       if (secoursPath && fs.existsSync(secoursPath) && fs.statSync(secoursPath).isFile()) {
         serveStaticFile(res, secoursPath);
+        return;
+      }
+    }
+
+    if (rawPath === '/fourmiliere/public' || rawPath === '/fourmiliere/public/') {
+      if (!publicFourmiliereEnabled()) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end('Not found');
+        return;
+      }
+      const publicPath = resolveSafeDistPath('/fourmiliere-public.html');
+      if (publicPath && fs.existsSync(publicPath) && fs.statSync(publicPath).isFile()) {
+        serveStaticFile(res, publicPath);
         return;
       }
     }
