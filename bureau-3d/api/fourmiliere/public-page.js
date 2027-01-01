@@ -19,6 +19,6 @@ export default function handler(_req, res) {
   }
   res.statusCode = 200;
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
-  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Cache-Control', 'public, max-age=86400');
   res.end(fs.readFileSync(htmlPath));
 }

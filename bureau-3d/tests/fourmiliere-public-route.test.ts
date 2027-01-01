@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AddressInfo } from 'node:net';
+import { parisCalendarDate } from '../api/fourmiliere-public.js';
 
 process.env.NODE_ENV = 'production';
 process.env.PORT = '0';
@@ -7,6 +8,7 @@ process.env.FLEET_SYNC_TOKEN = 'test-fleet-token';
 process.env.FLEET_DB_URL = '';
 process.env.DATABASE_URL = '';
 delete process.env.FOURMILIERE_PUBLIC;
+delete process.env.FOURMILIERE_PUBLIC_IDS;
 
 const { main, server } = await import('../server/index.ts');
 
@@ -22,6 +24,7 @@ describe('fourmiliere public route', () => {
 
   afterAll(async () => {
     delete process.env.FOURMILIERE_PUBLIC;
+    delete process.env.FOURMILIERE_PUBLIC_IDS;
     await new Promise<void>((resolve, reject) => {
       server.close((error) => (error ? reject(error) : resolve()));
     });
@@ -35,19 +38,32 @@ describe('fourmiliere public route', () => {
     expect(api.status).toBe(404);
   });
 
-  it('returns 200 while the public flag is on', async () => {
+  it('serves only EXEMPLE data when the allowlist is empty', async () => {
     process.env.FOURMILIERE_PUBLIC = '1';
+    delete process.env.FOURMILIERE_PUBLIC_IDS;
     const page = await fetch(`${baseUrl()}/fourmiliere/public`);
     const api = await fetch(`${baseUrl()}/api/fourmiliere/public`);
     expect(page.status).toBe(200);
     expect(api.status).toBe(200);
-    const body = await api.json() as { bots: Array<Record<string, unknown>> };
+    expect(api.headers.get('cache-control')).toBe('public, max-age=86400');
+    const body = await api.json() as {
+      exemple: boolean;
+      date_instantane: string;
+      bots: Array<Record<string, unknown>>;
+    };
+    expect(body.exemple).toBe(true);
+    expect(body.date_instantane).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(body.date_instantane < parisCalendarDate()).toBe(true);
     expect(body.bots.length).toBeGreaterThan(0);
     for (const bot of body.bots) {
-      expect(Object.keys(bot).sort()).toEqual(['depuis', 'etat', 'nom', 'pole']);
+      expect(Object.keys(bot).sort()).toEqual(['actif_aujourdhui', 'nom', 'pole']);
+      expect(typeof bot.actif_aujourdhui).toBe('boolean');
     }
     const raw = JSON.stringify(body);
+    expect(raw).not.toContain('depuis');
     expect(raw).not.toContain('updated_at');
     expect(raw).not.toContain('"id"');
+    expect(raw).not.toMatch(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/);
+    expect(body.bots.some((bot) => bot.nom === 'Bot 01')).toBe(true);
   });
 });

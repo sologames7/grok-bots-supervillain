@@ -1,11 +1,27 @@
-export const PUBLIC_BOT_FIELDS: ['nom', 'pole', 'etat', 'depuis'];
+export const PUBLIC_BOT_FIELDS: ['nom', 'pole', 'actif_aujourdhui'];
 export function publicFourmiliereEnabled(env?: Record<string, string | undefined>): boolean;
-export function timeBucket(value: unknown, now?: number): '<10 min' | '<1 h' | 'plus';
+export function publicFourmiliereIds(env?: Record<string, string | undefined>): string[];
+export function parisCalendarDate(now?: number): string;
+export function publicSnapshotDate(now?: number): string;
+export function activeOnSnapshot(
+  bot: { updated_at?: string; status?: string; etat?: string; actif_aujourdhui?: boolean },
+  snapshotDate: string,
+  now?: number
+): boolean;
 export function sanitizePublicFourmiliere(
   payload: unknown,
   now?: number,
-  hashes?: Iterable<string>
+  ids?: string[]
 ): {
   exemple: boolean;
-  bots: Array<{ nom: string; pole: string; etat: 'actif' | 'au repos'; depuis: '<10 min' | '<1 h' | 'plus' }>;
+  date_instantane: string;
+  bots: Array<{ nom: string; pole: string; actif_aujourdhui: boolean }>;
+};
+export function readPublicFourmiliere(
+  payload: unknown,
+  now?: number
+): {
+  exemple: boolean;
+  date_instantane: string;
+  bots: Array<{ nom: string; pole: string; actif_aujourdhui: boolean }>;
 };

@@ -848,7 +848,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     const payload = await publicFourmilierePayload();
-    res.writeHead(200, { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.writeHead(200, { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=86400' });
     res.end(JSON.stringify(payload));
     return;
   }
@@ -1230,7 +1230,11 @@ const server = http.createServer(async (req, res) => {
       }
       const publicPath = resolveSafeDistPath('/fourmiliere-public.html');
       if (publicPath && fs.existsSync(publicPath) && fs.statSync(publicPath).isFile()) {
-        serveStaticFile(res, publicPath);
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'public, max-age=86400',
+        });
+        res.end(fs.readFileSync(publicPath));
         return;
       }
     }
