@@ -77,6 +77,14 @@ The mobile **Démo** button, or `/?demo=1`, turns the live fleet stream on and k
 
 The command deck sits at the stern. Open it with `/?deck=1`, the **Poupe** button, the `P` key, or gamepad button Y. `/?deck=screen` looks at the render-room board. `/?demo=1&deck=screen` keeps the demo fleet on that screen.
 
+`/?walk=1` opens walk mode at the command deck. Move with ZQSD or WASD, look with the mouse once the pointer is locked or with the arrow keys, and press E to select the nearest bot. A controller uses the left stick to move, the right stick to look, A to interact, B to go back, Y for the command deck, LB and RB to change room, and Start for the room menu. `M` opens the same menu. The route is command deck, main deck, hold, then one placeholder room per pole. Room anchors live in `src/walk/rooms.ts`, with an empty GLB path for a later model.
+
+Walk posts read `GET /api/flotte/etat`. The server fetches `FLOTTE_ETAT_URL` when that value is set. While it is empty, the page uses the live fleet snapshot, then a marked example state. The normalized shape is `{ bots: [{ id, name, pole, status, task?, updated_at }], projets_en_cours: [{ id, nom }], projets_termines: [{ id, nom, termine_le? }] }` with status `working`, `idle`, `blocked`, or `waiting_owner`. Missing project lists fall back to the example projects and keep the EXEMPLE badge.
+
+In walk mode, **Entrer en VR** appears only when the browser supports `immersive-vr`. The left stick teleports with a floor reticle, the right stick snap-turns by 30°, and the trigger interacts. Without a headset the button stays hidden.
+
+The hold shows one closed crate per project in progress. The main deck shows one chest per finished project. When a project finishes between two polls, its crate rises to the deck. With no project in progress, a warm deck light turns on and a flag is raised.
+
 `/gare` is a full-screen departure board for a TV, tablet, or phone. It reads `/api/fleet/snapshot` and `/api/fleet/stream?mode=delta`, with one row per pole and per bot. `/gare?demo=1` uses clearly fake example figures.
 
 Status colours:

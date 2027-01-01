@@ -42,6 +42,12 @@ html, body {
   left: 0;
 }
 
+#viewer canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
 #ui {
   position: absolute;
   top: 0;
@@ -1277,12 +1283,102 @@ html, body {
   display: none;
 }
 
+.exemple-badge {
+  position: absolute;
+  top: 214px;
+  left: 12px;
+  z-index: 130;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.2);
+  color: #fbbf24;
+  font-size: 11px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.exemple-badge.hidden,
+.room-menu.hidden {
+  display: none;
+}
+
+.room-menu {
+  position: absolute;
+  left: 50%;
+  bottom: 88px;
+  transform: translateX(-50%);
+  z-index: 140;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 220px;
+  padding: 12px;
+  border-radius: 12px;
+  background: rgba(8, 12, 20, 0.92);
+  color: #f4f1ea;
+}
+
+.vr-button {
+  position: absolute;
+  right: 12px;
+  bottom: 88px;
+  z-index: 140;
+  border: 0;
+  border-radius: 999px;
+  padding: 8px 12px;
+  background: #1b2433;
+  color: #f4f1ea;
+}
+
+.vr-button.hidden {
+  display: none;
+}
+
+.room-menu button {
+  border: 0;
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: #1b2433;
+  color: inherit;
+  text-align: left;
+}
+
 #ui.demo-mode .right-panel,
 #ui.demo-mode .left-panel,
 #ui.demo-mode .pole-legend,
 #ui.demo-mode .freefly-hint,
-#ui.demo-mode .fleet-stream-toggle {
+#ui.demo-mode .fleet-stream-toggle,
+#ui.walk-mode .right-panel,
+#ui.walk-mode .left-panel,
+#ui.walk-mode .pole-legend,
+#ui.walk-mode .top-bar-stats,
+#ui.walk-mode .fleet-stream-hud,
+#ui.walk-mode .fleet-stream-toggle,
+#ui.walk-mode .demo-fab {
   display: none;
+}
+
+#ui.walk-mode .top-bar {
+  padding-bottom: 6px;
+}
+
+@media (max-width: 720px) {
+  #ui.walk-mode .top-bar {
+    height: 44px;
+    min-height: 44px;
+    flex-wrap: nowrap;
+    padding: 6px 8px;
+  }
+
+  #ui.walk-mode .top-bar-title,
+  #ui.walk-mode .scene-view-toggle,
+  #ui.walk-mode .assets-toggle,
+  #ui.walk-mode .console-toggle,
+  #ui.walk-mode .deck-toggle,
+  #ui.walk-mode .mode-btn[data-mode="orbit"],
+  #ui.walk-mode .mode-btn[data-mode="freefly"] {
+    display: none;
+  }
 }
 
 #ui.demo-mode .fleet-stream-hud {

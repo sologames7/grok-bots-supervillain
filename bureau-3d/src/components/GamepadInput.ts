@@ -13,6 +13,8 @@ export interface GamepadSnapshot {
   cycle: number;
   toggleModePressed: boolean;
   deckPressed: boolean;
+  lbPressed: boolean;
+  rbPressed: boolean;
 }
 
 const EMPTY: GamepadSnapshot = {
@@ -28,6 +30,8 @@ const EMPTY: GamepadSnapshot = {
   cycle: 0,
   toggleModePressed: false,
   deckPressed: false,
+  lbPressed: false,
+  rbPressed: false,
 };
 
 export function applyDeadzone(value: number, deadzone = GAMEPAD_DEADZONE): number {
@@ -77,6 +81,8 @@ export function readStandardGamepad(pad: Gamepad | null | undefined): GamepadSna
     cycle,
     toggleModePressed: buttonDown(pad, 9),
     deckPressed: buttonDown(pad, 3),
+    lbPressed: buttonDown(pad, 4),
+    rbPressed: buttonDown(pad, 5),
   };
 }
 
@@ -89,7 +95,7 @@ export function pickGamepad(pads: ArrayLike<Gamepad | null> | null | undefined):
 }
 
 export class GamepadInput {
-  private previous = { select: false, back: false, toggle: false, deck: false, cycle: 0 };
+  private previous = { select: false, back: false, toggle: false, deck: false, cycle: 0, lb: false, rb: false };
   private cycleCooldown = 0;
   private connected = false;
   private onConnection: ((connected: boolean, id: string) => void) | null = null;
@@ -103,7 +109,7 @@ export class GamepadInput {
     this.onConnection = handler;
   }
 
-  poll(dt: number): GamepadSnapshot & { selectEdge: boolean; backEdge: boolean; toggleEdge: boolean; deckEdge: boolean; cycleEdge: number } {
+  poll(dt: number): GamepadSnapshot & { selectEdge: boolean; backEdge: boolean; toggleEdge: boolean; deckEdge: boolean; cycleEdge: number; lbEdge: boolean; rbEdge: boolean } {
     const pad = pickGamepad(navigator.getGamepads?.() ?? []);
     const snapshot = readStandardGamepad(pad);
     if (snapshot.connected !== this.connected) {
@@ -116,6 +122,8 @@ export class GamepadInput {
     const backEdge = snapshot.backPressed && !this.previous.back;
     const toggleEdge = snapshot.toggleModePressed && !this.previous.toggle;
     const deckEdge = snapshot.deckPressed && !this.previous.deck;
+    const lbEdge = snapshot.lbPressed && !this.previous.lb;
+    const rbEdge = snapshot.rbPressed && !this.previous.rb;
     let cycleEdge = 0;
     if (snapshot.cycle !== 0 && (snapshot.cycle !== this.previous.cycle || this.cycleCooldown === 0)) {
       cycleEdge = snapshot.cycle;
@@ -128,9 +136,11 @@ export class GamepadInput {
       toggle: snapshot.toggleModePressed,
       deck: snapshot.deckPressed,
       cycle: snapshot.cycle,
+      lb: snapshot.lbPressed,
+      rb: snapshot.rbPressed,
     };
 
-    return { ...snapshot, selectEdge, backEdge, toggleEdge, deckEdge, cycleEdge };
+    return { ...snapshot, selectEdge, backEdge, toggleEdge, deckEdge, cycleEdge, lbEdge, rbEdge };
   }
 
   dispose(): void {

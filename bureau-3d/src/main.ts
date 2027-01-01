@@ -23,9 +23,17 @@ import {
 import { getModelUrl, getFallbackModelUrl, updateAgent } from './utils/api';
 import type { CameraPreset, SceneNode, FleetData, BotAgent, MiiAppearance } from './types';
 import { teamExploitCount } from './types';
+import { demoGareSnapshot } from './command/gareTexture';
+import { exampleFlotteEtat, exampleProjets, normalizeFlotteEtat, pollDelay, type FlotteEtat } from './flotte/etat';
+import { ROOMS } from './walk/rooms';
 import './styles.css';
 
+function bootProgress(percent: number, error?: string | null): void {
+  window.__bureauBootProgress?.(percent, error);
+}
+
 async function main(): Promise<void> {
+  bootProgress(8);
   const app = document.getElementById('app');
   if (!app) throw new Error('App container not found');
 
@@ -45,7 +53,17 @@ async function main(): Promise<void> {
   rightPanel.className = 'right-panel';
   uiContainer.appendChild(rightPanel);
 
-  const scene = new SceneManager(viewerContainer);
+  let scene: SceneManager;
+  try {
+    scene = new SceneManager(viewerContainer);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'WebGL indisponible';
+    bootProgress(8, message);
+    window.__bureauBootFail?.('webgl', message);
+    return;
+  }
+  bootProgress(35);
+  (window as unknown as { __walkPose?: () => { x: number; z: number; yaw: number } }).__walkPose = () => scene.getWalkPose();
   const fleet = createFleetStore();
   let selectedCrewId: string | null = null;
 
@@ -54,8 +72,9 @@ async function main(): Promise<void> {
     uiContainer,
     (mode) => {
       scene.setCameraMode(mode);
+      uiContainer.classList.toggle('walk-mode', mode === 'walk');
       flyHint.setText(mode === 'walk'
-        ? 'Marche · ZQSD/WASD · souris verrouillée · manette · joystick gauche'
+        ? 'Marche · ZQSD/WASD · E · M salles · manette'
         : 'WASD/ZQSD · Clic droit regarder · Q/E haut/bas · Molette avancer');
       flyHint.setVisible(mode === 'freefly' || mode === 'walk');
     },
@@ -259,6 +278,7 @@ async function main(): Promise<void> {
       const next = current === 'orbit' ? 'walk' : 'orbit';
       scene.setCameraMode(next);
       topBar.setCameraMode(next);
+      uiContainer.classList.toggle('walk-mode', next === 'walk');
       flyHint.setText('Marche · ZQSD/WASD · souris verrouillée · manette · joystick gauche');
       flyHint.setVisible(next === 'walk');
     },
@@ -312,6 +332,7 @@ async function main(): Promise<void> {
     }
   }
 
+  bootProgress(55);
   try {
     await scene.loadGLB(getModelUrl());
     console.log('Model loaded from API');
@@ -321,9 +342,12 @@ async function main(): Promise<void> {
       await scene.loadGLB(getFallbackModelUrl());
       console.log('Fallback model loaded');
     } catch (error) {
+      const message = error instanceof Error ? error.message : 'Modèle indisponible';
       console.error('Failed to load any model:', error);
+      bootProgress(70, message);
     }
   }
+  bootProgress(78);
 
   const toggleableNodes = scene.getToggleableNodes();
   visibilityPanel = createVisibilityPanel(leftPanel, toggleableNodes, (name, visible) => {
@@ -336,13 +360,131 @@ async function main(): Promise<void> {
   });
   await fleet.refresh();
   updateUI();
-  const deckQuery = new URLSearchParams(window.location.search).get('deck');
-  if (deckQuery === '1' || deckQuery === 'screen') {
+  const params = new URLSearchParams(window.location.search);
+  const deckQuery = params.get('deck');
+  const screensPath = window.location.pathname.replace(/\/+$/, '') === '/ecrans';
+  if (deckQuery === '1' || deckQuery === 'screen' || screensPath) {
     window.setTimeout(() => {
-      if (deckQuery === 'screen') scene.focusRenderRoom();
+      if (deckQuery === 'screen' || screensPath) scene.focusRenderRoom();
       else scene.focusCommandDeck();
     }, 1200);
   }
+
+  const roomMenu = document.createElement('div');
+  roomMenu.id = 'room-menu';
+  roomMenu.className = 'room-menu hidden';
+  roomMenu.innerHTML = `<strong>Salles</strong>${ROOMS.map((room) => `<button type="button" data-room="${room.id}">${room.label}</button>`).join('')}`;
+  uiContainer.appendChild(roomMenu);
+  roomMenu.addEventListener('click', (event) => {
+    const button = (event.target as HTMLElement).closest('button');
+    const id = button?.getAttribute('data-room');
+    if (id) scene.travelToRoom(id);
+  });
+
+  const exempleBadge = document.createElement('div');
+  exempleBadge.className = 'exemple-badge hidden';
+  exempleBadge.textContent = 'EXEMPLE';
+  uiContainer.appendChild(exempleBadge);
+
+  const applyEtat = (etat: FlotteEtat) => {
+    scene.applyFlotte(etat);
+    exempleBadge.classList.toggle('hidden', etat.source !== 'example' && !etat.projetsExemple);
+  };
+
+  const withProjets = (etat: FlotteEtat): FlotteEtat => {
+    if (!etat.projetsExemple) return etat;
+    return { ...etat, ...exampleProjets(), projetsExemple: true };
+  };
+
+  const loadEtat = async (): Promise<FlotteEtat> => {
+    const demo = readDemoWanted(window.location.search, window.localStorage);
+    if (demo) {
+      const mapped = normalizeFlotteEtat(demoGareSnapshot(), 'snapshot');
+      if (mapped) return withProjets(mapped);
+    }
+    try {
+      const response = await fetch('/api/flotte/etat', { cache: 'no-store' });
+      if (response.ok) {
+        const mapped = normalizeFlotteEtat(await response.json(), 'qg');
+        if (mapped && mapped.bots.length > 0) return withProjets(mapped);
+      }
+    } catch {
+      // The QG URL is optional. The snapshot is the next source.
+    }
+    try {
+      const response = await fetch('/api/fleet/snapshot', { cache: 'no-store' });
+      if (response.ok) {
+        const mapped = normalizeFlotteEtat(await response.json(), 'snapshot');
+        if (mapped && mapped.bots.length > 0) return withProjets(mapped);
+      }
+    } catch {
+      // Example state stays visible when no snapshot answers.
+    }
+    return exampleFlotteEtat();
+  };
+
+  let failures = 0;
+  let demoPromoted = false;
+  let demoEtat: FlotteEtat | null = null;
+  const pollEtat = async () => {
+    try {
+      const demo = readDemoWanted(window.location.search, window.localStorage);
+      const etat = demo && demoEtat ? demoEtat : await loadEtat();
+      if (demo) demoEtat = etat;
+      failures = etat.source === 'example' ? failures + 1 : 0;
+      applyEtat(etat);
+      if (demo && !demoPromoted && etat.projets_en_cours.length > 0) {
+        demoPromoted = true;
+        window.setTimeout(() => {
+          const current = demoEtat ?? etat;
+          const moving = current.projets_en_cours[0];
+          if (!moving) return;
+          demoEtat = {
+            ...current,
+            projets_en_cours: current.projets_en_cours.slice(1),
+            projets_termines: [...current.projets_termines, { ...moving, termine_le: new Date().toISOString() }],
+          };
+          applyEtat(demoEtat);
+        }, 17000);
+      }
+    } catch {
+      failures += 1;
+      applyEtat(exampleFlotteEtat());
+    }
+    window.setTimeout(() => {
+      void pollEtat();
+    }, pollDelay(failures));
+  };
+  void pollEtat();
+
+  window.addEventListener('keydown', (event) => {
+    if (event.code !== 'KeyM' || event.metaKey || event.ctrlKey || event.altKey) return;
+    const target = event.target;
+    if (target instanceof HTMLElement && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+    if (scene.getCameraMode() !== 'walk') scene.setCameraMode('walk');
+    uiContainer.classList.add('walk-mode');
+    topBar.setCameraMode('walk');
+    const menu = document.getElementById('room-menu');
+    scene.setRoomMenu(menu?.classList.contains('hidden') ?? true);
+  });
+
+  if (params.get('walk') === '1') {
+    const openWalk = () => {
+      scene.enterWalkAtCommand();
+      topBar.setCameraMode('walk');
+      uiContainer.classList.add('walk-mode');
+      flyHint.setText('Marche · ZQSD/WASD · E · M salles · manette');
+      flyHint.setVisible(true);
+    };
+    window.setTimeout(openWalk, 1200);
+    window.setTimeout(openWalk, 2400);
+  }
+  bootProgress(100);
 }
 
-main().catch(console.error);
+main().catch((error) => {
+  const message = error instanceof Error ? error.message : 'Démarrage interrompu';
+  bootProgress(window.__bureauBoot?.percent ?? 0, message);
+  window.__bureauBootFail?.('boot-error', message);
+  console.error(error);
+});
