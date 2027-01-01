@@ -16,11 +16,12 @@ function examplePayload(now = Date.now()) {
   return sanitizePublicFourmiliere({ exemple: true, bots: raw.bots || [] }, now);
 }
 
-export async function publicFourmilierePayload(now = Date.now(), env = process.env, readRow = readPublicFourmiliereRow) {
+export async function publicFourmilierePayload(now = Date.now(), env = process.env, readRow = readPublicFourmiliereRow, hashes) {
   const ids = publicFourmiliereIds(env);
   const row = await readRow();
-  const published = publishStoredPublicSnapshot(row, now, ids);
+  const published = publishStoredPublicSnapshot(row, now, ids, hashes);
   if (published) return published;
+  // Intentional gap: EXEMPLE is dated J-1, so this fallback date changes at Paris midnight.
   return examplePayload(now);
 }
 

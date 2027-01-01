@@ -8,6 +8,7 @@ import {
   sanitizePublicFourmiliere,
 } from '../api/fourmiliere-public.js';
 import { publicFourmilierePayload } from '../api/fourmiliere/public.js';
+import { labelHash } from '../api/protected-names.js';
 
 const morning = Date.parse('2027-01-01T08:00:00Z');
 const evening = Date.parse('2027-01-01T21:30:00Z');
@@ -87,6 +88,46 @@ describe('fourmiliere public snapshot', () => {
     expect(payload.exemple).toBe(true);
     expect(payload.bots.some((bot) => bot.nom === 'Bot 01')).toBe(true);
     expect(JSON.stringify(payload)).not.toContain('Public Listed');
+  });
+
+  it('returns only the two public bots when protected ids and a group id are allowlisted by mistake', async () => {
+    const labels = ['Label Alpha', 'Label Beta'];
+    const hashes = labels.map((label) => labelHash(label));
+    const secretPole = 'MarqueurPoleSecret';
+    const row = {
+      date_instantane: snapshot,
+      bots: [
+        { agent_id: 'pub-01', nom: 'Public Un', pole: 'Création', actif_aujourdhui: true },
+        { agent_id: 'pub-02', nom: 'Public Deux', pole: 'Vision', actif_aujourdhui: false },
+        { agent_id: 'prot-a', nom: labels[0], pole: secretPole, actif_aujourdhui: true },
+        { agent_id: 'prot-b', nom: 'label   beta', pole: secretPole, actif_aujourdhui: true },
+        { agent_id: 'grp-01', nom: 'Groupe Un', pole: 'Groupe', actif_aujourdhui: true },
+        { agent_id: 'grp-type', nom: 'Groupe Type', pole: 'Vision', type: 'groupe', actif_aujourdhui: true },
+        { agent_id: 'no-pole', nom: 'Sans Pole', actif_aujourdhui: true },
+        { agent_id: 'no-nom', pole: 'Vision', actif_aujourdhui: true },
+      ],
+    };
+    const ids = 'pub-01,pub-02,prot-a,prot-b,grp-01,grp-type,no-pole,no-nom';
+    const payload = await publicFourmilierePayload(
+      morning,
+      { FOURMILIERE_PUBLIC_IDS: ids },
+      async () => row,
+      hashes
+    );
+    expect(payload.exemple).toBe(false);
+    expect(payload.bots).toEqual([
+      { nom: 'Public Un', pole: 'Création', actif_aujourdhui: true },
+      { nom: 'Public Deux', pole: 'Vision', actif_aujourdhui: false },
+    ]);
+    const raw = JSON.stringify(payload);
+    expect(raw).not.toContain(secretPole);
+    expect(raw).not.toContain('Label Alpha');
+    expect(raw).not.toContain('label   beta');
+    expect(raw).not.toContain('Groupe Un');
+    expect(raw).not.toContain('grp-01');
+    expect(raw).not.toContain('prot-a');
+    expect(raw).not.toContain('prot-b');
+    expect(raw).not.toContain('Sans Pole');
   });
 
   it('keeps the example sanitizer free of private fields', () => {

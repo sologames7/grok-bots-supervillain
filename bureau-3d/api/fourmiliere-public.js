@@ -1,3 +1,5 @@
+import { isProtectedName } from './protected-names.js';
+
 /** Fields allowed on each public bot. Anything else is dropped. */
 export const PUBLIC_BOT_FIELDS = ['nom', 'pole', 'actif_aujourdhui'];
 
@@ -75,10 +77,42 @@ export function parisDateMinus(now = Date.now(), days = 1) {
   return utc.toISOString().slice(0, 10);
 }
 
-/** A stored public snapshot is usable only when it is dated J-1 or J-2. */
+/**
+ * A stored public snapshot is usable only when it is dated J-1 or J-2.
+ * Intentional gap: the accepted window is J-1 or J-2, and the EXEMPLE fallback
+ * is dated J-1, so that fallback date changes at Paris midnight. This is accepted.
+ */
 export function publicSnapshotDateAllowed(date, now = Date.now()) {
   const value = String(date || '');
   return value === parisDateMinus(now, 1) || value === parisDateMinus(now, 2);
+}
+
+function textField(value) {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+/** Group rows stay off the public route even when their id is allowlisted. */
+export function isPublicGroupEntry(item) {
+  if (!item || typeof item !== 'object') return false;
+  if (item.groupe === true) return true;
+  if (Object.prototype.hasOwnProperty.call(item, 'type') && item.type != null && String(item.type).trim() !== '') {
+    return String(item.type).trim() === 'groupe';
+  }
+  return textField(item.pole).toLowerCase() === 'groupe';
+}
+
+/**
+ * Allowlist is required and never sufficient.
+ * After the id filter, drop protected names, group rows, and rows missing nom or pole.
+ */
+export function publicEntryAllowed(item, hashes) {
+  if (!item || typeof item !== 'object') return false;
+  const nom = textField(item.nom);
+  const pole = textField(item.pole);
+  if (!nom || !pole) return false;
+  if (hashes ? isProtectedName(nom, hashes) : isProtectedName(nom)) return false;
+  if (isPublicGroupEntry(item)) return false;
+  return true;
 }
 
 /**
@@ -87,7 +121,7 @@ export function publicSnapshotDateAllowed(date, now = Date.now()) {
  * A missing row, a date outside J-1 and J-2, or an empty allowlist yields null
  * so the caller can serve EXEMPLE.
  */
-export function publishStoredPublicSnapshot(row, now = Date.now(), ids = publicFourmiliereIds()) {
+export function publishStoredPublicSnapshot(row, now = Date.now(), ids = publicFourmiliereIds(), hashes) {
   if (!row || typeof row !== 'object') return null;
   const date = String(row.date_instantane || '');
   if (!publicSnapshotDateAllowed(date, now)) return null;
@@ -99,11 +133,10 @@ export function publishStoredPublicSnapshot(row, now = Date.now(), ids = publicF
     if (!item || typeof item !== 'object') continue;
     const agentId = String(item.agent_id || '').trim();
     if (!agentId || !allow.has(agentId)) continue;
-    const nom = String(item.nom || '').trim();
-    if (!nom) continue;
+    if (!publicEntryAllowed(item, hashes)) continue;
     bots.push({
-      nom,
-      pole: String(item.pole || '').trim(),
+      nom: textField(item.nom),
+      pole: textField(item.pole),
       actif_aujourdhui: item.actif_aujourdhui === true,
     });
   }
@@ -122,12 +155,13 @@ export function sanitizePublicFourmiliere(payload, now = Date.now()) {
   const rows = payload && typeof payload === 'object' && Array.isArray(payload.bots) ? payload.bots : [];
   const bots = [];
   for (const item of rows) {
-    if (!item || typeof item !== 'object' || item.groupe === true) continue;
-    const nom = String(item.name || item.nom || '').trim();
-    if (!nom) continue;
+    if (!item || typeof item !== 'object') continue;
+    const nom = textField(item.name) || textField(item.nom);
+    const pole = textField(item.pole);
+    if (!publicEntryAllowed({ ...item, nom, pole })) continue;
     bots.push({
       nom,
-      pole: String(item.pole || '').trim(),
+      pole,
       actif_aujourdhui: working(item),
     });
   }

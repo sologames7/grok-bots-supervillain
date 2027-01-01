@@ -7,10 +7,13 @@ export function parisCalendarDate(now?: number): string;
 export function publicSnapshotDate(now?: number): string;
 export function parisDateMinus(now?: number, days?: number): string;
 export function publicSnapshotDateAllowed(date: string, now?: number): boolean;
+export function isPublicGroupEntry(item: unknown): boolean;
+export function publicEntryAllowed(item: unknown, hashes?: Iterable<string>): boolean;
 export function publishStoredPublicSnapshot(
   row: unknown,
   now?: number,
-  ids?: string[]
+  ids?: string[],
+  hashes?: Iterable<string>
 ): {
   exemple: boolean;
   date_instantane: string;
