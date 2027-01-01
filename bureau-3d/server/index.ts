@@ -11,8 +11,9 @@ import { ensureConsoleTable, setConsolePool } from '../api/console-store.js';
 import { ensureGareTable, handleGareBoardRequest, setGarePool } from '../api/gare-store.js';
 import { allowAttempt, publicCatalog, readProgress, verifyAnswer } from '../api/carte-store.js';
 import { publicPayload, readFourmiliereEtat } from '../api/fourmiliere-store.js';
-import { publicFourmiliereEnabled } from '../api/fourmiliere-public.js';
+import { isPublicFourmiliereAssetPath, isPublicFourmiliereDirectPath, publicFourmiliereEnabled } from '../api/fourmiliere-public.js';
 import { publicFourmilierePayload } from '../api/fourmiliere/public.js';
+import { publicBuiltAsset, readPublicBuiltHtml } from '../api/fourmiliere/public-files.js';
 
 const { Pool } = pg;
 
@@ -1175,6 +1176,49 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  {
+    const rawPath = (req.url || '/').split('?')[0] || '/';
+    if (rawPath === '/fourmiliere/public' || rawPath === '/fourmiliere/public/') {
+      if (!publicFourmiliereEnabled()) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end('Not found');
+        return;
+      }
+      const html = readPublicBuiltHtml();
+      if (!html) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end('Not found');
+        return;
+      }
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'public, max-age=86400',
+      });
+      res.end(html);
+      return;
+    }
+    if (isPublicFourmiliereAssetPath(rawPath)) {
+      const filename = rawPath.slice('/assets/'.length);
+      const assetPath = publicFourmiliereEnabled() ? publicBuiltAsset(filename) : null;
+      if (!assetPath || !fs.existsSync(assetPath)) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end('Not found');
+        return;
+      }
+      res.writeHead(200, {
+        'Content-Type': filename.endsWith('.map') ? 'application/json' : 'text/javascript; charset=utf-8',
+        'Cache-Control': 'public, max-age=86400',
+      });
+      res.end(fs.readFileSync(assetPath));
+      return;
+    }
+    if (isPublicFourmiliereDirectPath(rawPath)) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end('Not found');
+      return;
+    }
+  }
+
   if (fs.existsSync(DIST_DIR)) {
     const rawPath = (req.url || '/').split('?')[0] || '/';
     const safePath = resolveSafeDistPath(rawPath);
@@ -1218,23 +1262,6 @@ const server = http.createServer(async (req, res) => {
       const secoursPath = resolveSafeDistPath('/secours.html');
       if (secoursPath && fs.existsSync(secoursPath) && fs.statSync(secoursPath).isFile()) {
         serveStaticFile(res, secoursPath);
-        return;
-      }
-    }
-
-    if (rawPath === '/fourmiliere/public' || rawPath === '/fourmiliere/public/') {
-      if (!publicFourmiliereEnabled()) {
-        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
-        res.end('Not found');
-        return;
-      }
-      const publicPath = resolveSafeDistPath('/fourmiliere-public.html');
-      if (publicPath && fs.existsSync(publicPath) && fs.statSync(publicPath).isFile()) {
-        res.writeHead(200, {
-          'Content-Type': 'text/html; charset=utf-8',
-          'Cache-Control': 'public, max-age=86400',
-        });
-        res.end(fs.readFileSync(publicPath));
         return;
       }
     }

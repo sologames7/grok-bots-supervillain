@@ -15,6 +15,7 @@ fleet.live.json
 # Node.js
 node_modules/
 dist/
+bureau-3d/gated/built/
 
 # Scènes et rendus locaux
 *.blend

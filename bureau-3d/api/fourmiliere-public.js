@@ -8,6 +8,30 @@ export function publicFourmiliereEnabled(env = process.env) {
   return value === '1' || value === 'true' || value === 'on';
 }
 
+/**
+ * Direct paths of the public anthill page or its own assets.
+ * These are never served as static files. The gated route is /fourmiliere/public.
+ */
+export function isPublicFourmiliereDirectPath(pathname) {
+  let decoded = String(pathname || '').split('?')[0];
+  try {
+    decoded = decodeURIComponent(decoded);
+  } catch {
+    return true;
+  }
+  const lower = decoded.toLowerCase();
+  return lower.includes('fourmiliere-public')
+    || lower.includes('fourmilierepublic')
+    || lower === '/src/fourmiliere/public.ts'
+    || lower.startsWith('/src/fourmiliere/public.');
+}
+
+/** Built public bundle, served only when the flag is on. */
+export function isPublicFourmiliereAssetPath(pathname) {
+  const decoded = String(pathname || '').split('?')[0];
+  return /^\/assets\/fourmilierePublic-[A-Za-z0-9_-]+\.js(\.map)?$/.test(decoded);
+}
+
 /** Comma-separated agent ids. Empty or absent means no live bot is public. */
 export function publicFourmiliereIds(env = process.env) {
   return String(env.FOURMILIERE_PUBLIC_IDS || '')

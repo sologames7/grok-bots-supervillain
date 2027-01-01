@@ -1,6 +1,18 @@
+import { readdirSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AddressInfo } from 'node:net';
 import { parisCalendarDate } from '../api/fourmiliere-public.js';
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+function publicAssetName(): string {
+  const assets = readdirSync(path.join(root, 'gated', 'built', 'assets'));
+  const name = assets.find((entry) => /^fourmilierePublic-.*\.js$/.test(entry));
+  if (!name) throw new Error('public anthill asset missing from gated build');
+  return name;
+}
 
 process.env.NODE_ENV = 'production';
 process.env.PORT = '0';
@@ -34,8 +46,16 @@ describe('fourmiliere public route', () => {
     delete process.env.FOURMILIERE_PUBLIC;
     const page = await fetch(`${baseUrl()}/fourmiliere/public`);
     const api = await fetch(`${baseUrl()}/api/fourmiliere/public`);
+    const html = await fetch(`${baseUrl()}/fourmiliere-public.html`);
+    const gatedHtml = await fetch(`${baseUrl()}/gated/fourmiliere-public.html`);
+    const asset = await fetch(`${baseUrl()}/assets/${publicAssetName()}`);
+    const source = await fetch(`${baseUrl()}/src/fourmiliere/public.ts`);
     expect(page.status).toBe(404);
     expect(api.status).toBe(404);
+    expect(html.status).toBe(404);
+    expect(gatedHtml.status).toBe(404);
+    expect(asset.status).toBe(404);
+    expect(source.status).toBe(404);
   });
 
   it('serves only EXEMPLE data when the allowlist is empty', async () => {
@@ -45,6 +65,10 @@ describe('fourmiliere public route', () => {
     const api = await fetch(`${baseUrl()}/api/fourmiliere/public`);
     expect(page.status).toBe(200);
     expect(api.status).toBe(200);
+    const direct = await fetch(`${baseUrl()}/fourmiliere-public.html`);
+    const asset = await fetch(`${baseUrl()}/assets/${publicAssetName()}`);
+    expect(direct.status).toBe(404);
+    expect(asset.status).toBe(200);
     expect(api.headers.get('cache-control')).toBe('public, max-age=86400');
     const body = await api.json() as {
       exemple: boolean;
